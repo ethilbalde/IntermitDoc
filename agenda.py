@@ -116,10 +116,44 @@ def telecharger_ics(url: str) -> str:
 
 # ── Rapprochement mots-clés / liaisons ───────────────────────────────────────
 
+def _normaliser_tag(tag: str) -> str:
+    return tag.strip().strip("[]").strip().lower()
+
+
+def _distance_osa(a: str, b: str) -> int:
+    """Edit distance counting a swap of two adjacent letters as one error."""
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        d[i][0] = i
+    for j in range(len(b) + 1):
+        d[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            cout = 0 if a[i - 1] == b[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cout)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[len(a)][len(b)]
+
+
 def _a_tag_travail(titre: str, tags_travail: list) -> bool:
+    """True if the title carries a work tag, ignoring case and tolerating one
+    typo (missing/extra/wrong letter or two swapped letters) inside [brackets],
+    e.g. [TAFF], [tafa], [fol] for [taff] / [Flo]."""
     if not tags_travail:
         return True
-    return any(tag in titre for tag in tags_travail)
+    titre_bas = titre.lower()
+    cibles = [_normaliser_tag(t) for t in tags_travail if _normaliser_tag(t)]
+    if any(t.strip().lower() in titre_bas for t in tags_travail if t.strip()):
+        return True
+    mots = [m.strip().lower() for m in re.findall(r"\[([^\]]*)\]", titre)]
+    for mot in mots:
+        for cible in cibles:
+            if mot == cible:
+                return True
+            if len(cible) >= 3 and _distance_osa(mot, cible) <= 1:
+                return True
+    return False
 
 
 def _trouver_liaison(titre: str, liaisons: list):

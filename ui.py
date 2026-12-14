@@ -4549,6 +4549,8 @@ class _DialogueAgenda(tk.Toplevel):
         f_tags.pack(fill=tk.X, padx=10, pady=4)
         tk.Label(f_tags, text="Seuls les évènements dont le titre contient un de ces "
                  "tags seront pris en compte (le reste est ignoré). "
+                 "Majuscules et petites fautes (lettre en trop/manquante/inversée, "
+                 "ex. [TAFF], [tafa], [fol]) sont tolérées. "
                  "Ajoutez les vôtres, ce sont vos propres repères d'agenda.",
                  wraplength=440, justify="left", fg="#555").pack(anchor="w")
 
