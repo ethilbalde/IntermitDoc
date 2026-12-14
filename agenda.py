@@ -31,7 +31,8 @@ def _chemin_agenda() -> Path:
 
 def charger_config_agenda() -> dict:
     p = _chemin_agenda()
-    defaut = {"url_ics": "", "tags_travail": list(_DEFAUT_TAGS), "liaisons": []}
+    defaut = {"url_ics": "", "tags_travail": list(_DEFAUT_TAGS), "liaisons": [],
+              "heures_employeurs": {}}
     if not p.exists():
         return defaut
     try:
@@ -156,6 +157,18 @@ def _a_tag_travail(titre: str, tags_travail: list) -> bool:
     return False
 
 
+def heures_type_employeur(employeur: str, heures_employeurs: dict | None) -> str:
+    """Default hours per contract for an employer ('' if none), matched
+    case-insensitively. Used when the keyword link itself has no hours."""
+    if not heures_employeurs:
+        return ""
+    cle = employeur.strip().lower()
+    for nom, heures in heures_employeurs.items():
+        if nom.strip().lower() == cle:
+            return str(heures).strip()
+    return ""
+
+
 def _trouver_liaison(titre: str, liaisons: list):
     titre_bas = titre.lower()
     for liaison in liaisons:
@@ -212,6 +225,9 @@ def importer_evenements(cfg: dict = None, dry_run: bool = False) -> dict:
 
         fin = ev.get("dtend")
         heures = liaison.get("heures", "").strip() if liaison.get("heures") else ""
+        if not heures:
+            heures = heures_type_employeur(
+                liaison.get("employeur", ""), cfg.get("heures_employeurs"))
         if not heures and isinstance(debut, _datetime) and isinstance(fin, _datetime):
             heures = str(round((fin - debut).total_seconds() / 3600, 2))
         salaire = liaison.get("salaire", "").strip() if liaison.get("salaire") else ""

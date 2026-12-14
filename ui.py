@@ -4519,10 +4519,18 @@ class _DialogueAgenda(tk.Toplevel):
         self.transient(parent)
 
     def _construire(self):
-        pad = {"padx": 10, "pady": 4}
+        nb = ttk.Notebook(self)
+        nb.pack(fill=tk.BOTH, expand=True, padx=6, pady=(8, 0))
+        page_connexion = tk.Frame(nb)
+        page_liaisons = tk.Frame(nb)
+        page_heures = tk.Frame(nb)
+        nb.add(page_connexion, text="  Connexion & tags  ")
+        nb.add(page_liaisons, text="  Mots-clés → employeur  ")
+        nb.add(page_heures, text="  Heures par employeur  ")
 
         # ── Connexion à Google Agenda ────────────────────────────────────────
-        f_url = tk.LabelFrame(self, text="🔗 Connexion à Google Agenda", padx=10, pady=8)
+        f_url = tk.LabelFrame(page_connexion, text="🔗 Connexion à Google Agenda",
+                              padx=10, pady=8)
         f_url.pack(fill=tk.X, padx=10, pady=(10, 4))
         tk.Label(f_url, text="1. Sur calendar.google.com → ⚙ Paramètres → "
                  "\"Paramètres de mes agendas\".\n"
@@ -4544,8 +4552,9 @@ class _DialogueAgenda(tk.Toplevel):
                   command=self._tester_connexion).pack(anchor="w", pady=(4, 0))
 
         # ── Tags de repérage perso ──────────────────────────────────────────
-        f_tags = tk.LabelFrame(self, text="Tags qui marquent un évènement de travail",
-                                padx=10, pady=8)
+        f_tags = tk.LabelFrame(page_connexion,
+                               text="Tags qui marquent un évènement de travail",
+                               padx=10, pady=8)
         f_tags.pack(fill=tk.X, padx=10, pady=4)
         tk.Label(f_tags, text="Seuls les évènements dont le titre contient un de ces "
                  "tags seront pris en compte (le reste est ignoré). "
@@ -4573,7 +4582,7 @@ class _DialogueAgenda(tk.Toplevel):
 
         # ── Liaisons mot-clé → employeur/type ───────────────────────────────
         f_liaisons = tk.LabelFrame(
-            self, text="Liaisons mot-clé du titre → employeur / type",
+            page_liaisons, text="Liaisons mot-clé du titre → employeur / type",
             padx=10, pady=8)
         f_liaisons.pack(fill=tk.BOTH, padx=10, pady=4)
 
@@ -4634,6 +4643,44 @@ class _DialogueAgenda(tk.Toplevel):
         tk.Button(f_liaison_form, text="− Retirer la sélection",
                   command=self._retirer_liaison, pady=1).grid(
             row=2, column=2, columnspan=2, pady=(6, 0))
+
+        # ── Heures type par employeur ───────────────────────────────────────
+        f_heures = tk.LabelFrame(page_heures, text="Nombre d'heures type par employeur",
+                                 padx=10, pady=8)
+        f_heures.pack(fill=tk.BOTH, padx=10, pady=10)
+        tk.Label(f_heures, text="Chaque contrat importé pour cet employeur reçoit "
+                 "automatiquement ce nombre d'heures (ex. APT MUSIQUE & DEVELOPPEMENT : 10 h, "
+                 "LR GROUP : 7 h). Priorité : heures de la liaison mot-clé, puis heures "
+                 "de l'employeur, puis durée de l'évènement dans l'agenda.",
+                 wraplength=440, justify="left", fg="#555").pack(anchor="w")
+
+        self._tree_heures = ttk.Treeview(f_heures, columns=("employeur", "heures"),
+                                         show="headings", height=8, selectmode="browse")
+        self._tree_heures.heading("employeur", text="Employeur")
+        self._tree_heures.heading("heures", text="Heures / contrat")
+        self._tree_heures.column("employeur", width=300, anchor="w")
+        self._tree_heures.column("heures", width=110, anchor="w")
+        self._tree_heures.pack(fill=tk.X, pady=(8, 0))
+        for emp, h in sorted((self._cfg.get("heures_employeurs") or {}).items()):
+            self._tree_heures.insert("", tk.END, values=(emp, h))
+        self._tree_heures.bind("<<TreeviewSelect>>", self._charger_heures_selection)
+
+        f_form_h = tk.Frame(f_heures)
+        f_form_h.pack(fill=tk.X, pady=(6, 0))
+        tk.Label(f_form_h, text="Employeur :").grid(row=0, column=0, padx=2)
+        self._var_emp_heures = tk.StringVar()
+        ttk.Combobox(f_form_h, textvariable=self._var_emp_heures,
+                     values=charger_employeurs(), width=30).grid(row=0, column=1, padx=2)
+        tk.Label(f_form_h, text="Heures :").grid(row=0, column=2, padx=(8, 2))
+        self._var_h_employeur = tk.StringVar()
+        tk.Entry(f_form_h, textvariable=self._var_h_employeur,
+                 width=8).grid(row=0, column=3, padx=2)
+        tk.Button(f_form_h, text="+ Ajouter / modifier",
+                  command=self._ajouter_heures_employeur,
+                  pady=1).grid(row=1, column=0, columnspan=2, pady=(6, 0))
+        tk.Button(f_form_h, text="− Retirer la sélection",
+                  command=self._retirer_heures_employeur,
+                  pady=1).grid(row=1, column=2, columnspan=2, pady=(6, 0))
 
         # ── Boutons bas ──────────────────────────────────────────────────────
         f_bas = tk.Frame(self, pady=10)
@@ -4716,10 +4763,45 @@ class _DialogueAgenda(tk.Toplevel):
         if sel:
             self._tree.delete(sel[0])
 
+    def _charger_heures_selection(self, _event=None):
+        sel = self._tree_heures.selection()
+        if sel:
+            emp, h = self._tree_heures.item(sel[0], "values")
+            self._var_emp_heures.set(emp)
+            self._var_h_employeur.set(h)
+
+    def _ajouter_heures_employeur(self):
+        emp = self._var_emp_heures.get().strip()
+        heures = self._var_h_employeur.get().strip().replace(",", ".")
+        try:
+            valide = float(heures) > 0
+        except ValueError:
+            valide = False
+        if not emp or not valide:
+            messagebox.showwarning("Champs invalides",
+                                   "Indiquez un employeur et un nombre d'heures (ex. 7 ou 10).",
+                                   parent=self)
+            return
+        for iid in self._tree_heures.get_children():
+            if self._tree_heures.item(iid, "values")[0].strip().lower() == emp.lower():
+                self._tree_heures.delete(iid)
+        self._tree_heures.insert("", tk.END, values=(emp, heures))
+        self._var_emp_heures.set("")
+        self._var_h_employeur.set("")
+
+    def _retirer_heures_employeur(self):
+        sel = self._tree_heures.selection()
+        if sel:
+            self._tree_heures.delete(sel[0])
+
     def _config_actuelle(self) -> dict:
         return {
             "url_ics": self._var_url.get().strip(),
             "tags_travail": list(self._liste_tags.get(0, tk.END)),
+            "heures_employeurs": {
+                v[0]: v[1] for v in (self._tree_heures.item(i, "values")
+                                     for i in self._tree_heures.get_children())
+            },
             "liaisons": [
                 {"mot_cle": v[0], "employeur": v[1], "type": v[2],
                  "heures": v[3], "salaire": v[4]}

@@ -54,7 +54,7 @@ ouvrir, dupliquer vers d'autres dates (calendrier), modifier, supprimer (sélect
 multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à venir, et
 **📅 Agenda...** pour importer automatiquement vos prévisionnels depuis un agenda Google
 (lien ICS, sans OAuth) via une table de correspondance mot-clé du titre → employeur/type
-entièrement personnalisable.
+entièrement personnalisable, avec un nombre d'heures type par employeur (ex. LR GROUP : 7 h) appliqué automatiquement aux contrats importés ; les tags de travail (`[taff]`, `[Flo]`…) tolèrent majuscules et fautes de frappe.
 
 ### 4. Documents
 Parcourez d'un coup d'œil **tous les documents d'un mois** (AEM, bulletins de paie, CS, CT,
