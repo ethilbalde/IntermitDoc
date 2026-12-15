@@ -4,8 +4,6 @@ Gestion de la persistance des paramètres via config.json.
 """
 import json
 import threading
-import tkinter as tk
-from tkinter import simpledialog, messagebox
 from pathlib import Path
 
 import sys as _sys
@@ -150,6 +148,10 @@ def sauvegarder_config(config: dict) -> None:
 
 def demander_api_key(parent=None) -> str | None:
     """Ouvre une boîte de dialogue pour saisir la clé API."""
+    # Lazy import keeps config importable where tkinter is absent (CI, tests)
+    import tkinter as tk
+    from tkinter import simpledialog
+
     root = parent
     created = False
     if root is None:
@@ -179,6 +181,7 @@ def valider_config(config: dict, parent=None) -> bool:
     if not config.get("api_key"):
         api_key = demander_api_key(parent)
         if not api_key:
+            from tkinter import messagebox
             messagebox.showerror(
                 "Clé API manquante",
                 "Une clé API Anthropic est requise pour analyser les documents."
