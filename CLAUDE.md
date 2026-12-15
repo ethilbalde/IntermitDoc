@@ -14,7 +14,10 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 ## Architecture
 
 - `main.py` — point d'entrée
-- `ui.py` — interface Tkinter (8 onglets — voir section Onglets)
+- `ui/` — interface Tkinter, un module par onglet (voir section Onglets) ; `from ui import FenetrePrincipale`
+  - `fenetre_principale.py` (fenêtre + helpers AEM), `dialogues.py` (Paramètres, Sauvegarde, Boost IA, Bienvenue, MAJ)
+  - `commun.py` — helpers partagés (tri Treeview, `FenetreApercu`, `DialogueRapport`, parseurs de noms, périodes ARE, dédoublonnage)
+  - `onglet_*.py` — un fichier par onglet, avec ses dialogues propres
 - `classifier.py` — construction des noms de fichiers et copie vers la destination
 - `extractor.py` — extraction texte PDF via PyMuPDF (fitz)
 - `analyzer.py` — analyse IA via Claude API (claude-sonnet-4-6) + providers alternatifs (OpenAI, Gemini, Mistral)
@@ -24,16 +27,16 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
 - `tests/` — suite pytest (33 tests, 0 dépendance tkinter/API)
 
-## Onglets UI (ui.py)
+## Onglets UI (package ui/)
 
-1. **Analyser & Classer** — glisser-déposer PDF, analyse IA, classification
-2. **Suivi Intermittent** — `OngletSuivi` — suivi ARE, heures glissantes, alerte seuil 14 400€
-3. **Historique & Contrats futurs** — `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
-4. **Documents** — `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
-4b. **Bilan par période** — `OngletRecap` — tableau tous documents + prévisionnels par période ARE
-5. **Revenus** — `OngletRevenus` — vue pluriannuelle (par période ARE), répartition employeur/type, export CSV
-6. **Scan & Déplacement** — `OngletScan` — scan dossier et déplacement en masse
-7. **Employeurs** — `OngletEmployeurs` — CRUD liste employeurs
+1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
+2. **Suivi Intermittent** — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, heures glissantes, alerte seuil 14 400€
+3. **Historique & Contrats futurs** — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
+4. **Documents** — `onglet_documents.py` / `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
+4b. **Bilan par période** — `onglet_recap.py` / `OngletRecap` — tableau tous documents + prévisionnels par période ARE
+5. **Revenus** — `onglet_revenus.py` / `OngletRevenus` — vue pluriannuelle (par période ARE), répartition employeur/type, export CSV
+6. **Scan & Déplacement** — `onglet_scan.py` / `OngletScan` — scan dossier et déplacement en masse
+7. **Employeurs** — `onglet_employeurs.py` / `OngletEmployeurs` — CRUD liste employeurs
 
 Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — jugé non fonctionnel/confus par l'utilisateur (scannait un seul dossier mensuel, pas le dossier de base). L'estimation ARE (formule A+B+C) reste accessible depuis Suivi Intermittent → "Calculer ARE & Congés Spectacle".
 
@@ -99,7 +102,7 @@ D:\document pro\intermitent\
 ## Règle d'or Avant de Coder
 
 - Si la modification touche plus de 2 fichiers : valider le plan d'abord
-- Après toute modification de `classifier.py`, `ui.py` ou `theme.py` : recompiler l'exe
+- Après toute modification de `classifier.py`, `ui/` ou `theme.py` : recompiler l'exe
 - Ne jamais utiliser `shutil.move()` en masse sans prévisualisation et confirmation explicite
 - Le dossier de destination est TOUJOURS `dossier_base/annee/mois/TYPE/` — jamais le dossier parent du fichier source
 - Après toute modification de logique métier : lancer `python -m pytest tests/ -v`
@@ -119,4 +122,5 @@ D:\document pro\intermitent\
 - `tkcalendar` : utiliser `selectmode="day"` + événement `<<CalendarSelected>>` + `self._cal.selection_get()` — l'événement `<<CalendarDay>>` n'existe pas
 - `sv_ttk` : ne jamais appeler `sv_ttk.set_theme()` dans `option_add("*", ...)` — utiliser des sélecteurs de classe précis pour éviter les ralentissements
 - `option_add("*", ...)` avec wildcard est très lent — toujours cibler une classe spécifique
+- Le verrou `_dedup_en_cours` vit dans `ui/commun.py` et doit être lu/écrit via `commun._dedup_en_cours` (jamais `from ui.commun import _dedup_en_cours` ni `global`, sinon chaque onglet a sa propre copie)
 - `_iid_index` dans OngletHistorique doit être rebuild via `enumerate` (pas `len()-1`) après chaque insert dans le Treeview
