@@ -22,7 +22,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (64 tests, 0 dépendance tkinter/API)
+- `tests/` — suite pytest (33 tests, 0 dépendance tkinter/API)
 
 ## Onglets UI (ui.py)
 

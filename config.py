@@ -179,7 +179,7 @@ def sauvegarder_config(config: dict) -> None:
 
 def demander_api_key(parent=None) -> str | None:
     """Ouvre une boîte de dialogue pour saisir la clé API."""
-    # Lazy import: keeps config.py importable without tkinter (tests, analyzer)
+    # Lazy import keeps config importable where tkinter is absent (CI, tests)
     import tkinter as tk
     from tkinter import simpledialog
 
