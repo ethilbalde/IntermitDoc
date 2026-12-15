@@ -9,12 +9,35 @@ import urllib.request
 import urllib.error
 from anthropic import Anthropic
 
+from config import modele_claude
+
 _client_cache: dict[str, Anthropic] = {}
 
 def _get_client(api_key: str) -> Anthropic:
     if api_key not in _client_cache:
         _client_cache[api_key] = Anthropic(api_key=api_key)
     return _client_cache[api_key]
+
+
+def _options_claude(modele: str) -> dict:
+    """
+    Extra request options. Claude 5.x models think by default; a short
+    extraction task does not need it, so low effort keeps it fast and cheap.
+    Older models (Haiku 4.5) reject effort, hence the version check.
+    """
+    m = re.match(r"claude-[a-z]+-(\d+)", modele)
+    if not m or int(m.group(1)) < 5:
+        return {}
+    # extra_body: works whatever the installed SDK version
+    return {"extra_body": {"output_config": {"effort": "low"}}}
+
+
+def _texte_reponse(message) -> str:
+    """Text of the reply; content[0] can be a thinking block on Claude 5.x."""
+    for bloc in message.content:
+        if getattr(bloc, "type", "") == "text":
+            return bloc.text.strip()
+    raise ValueError(f"Reponse sans texte (stop_reason={message.stop_reason})")
 
 PROMPT_SYSTEME = """Tu es un assistant specialise dans la classification de documents administratifs francais pour les intermittents du spectacle.
 
@@ -285,17 +308,18 @@ def analyser_document(texte: str, config: dict, employeurs: list | None = None) 
 
     try:
         client = _get_client(api_key)
-        modele = config.get("modele_claude", "claude-sonnet-4-6")
+        modele = modele_claude(config)
 
         message = client.messages.create(
             model=modele,
-            max_tokens=512,
+            max_tokens=2048,
             system=PROMPT_SYSTEME,
             messages=[{"role": "user",
-                       "content": f"Analyse ce document et reponds uniquement en JSON :\n\n{texte_tronque}"}]
+                       "content": f"Analyse ce document et reponds uniquement en JSON :\n\n{texte_tronque}"}],
+            **_options_claude(modele),
         )
 
-        resultat = _parser_reponse(message.content[0].text.strip())
+        resultat = _parser_reponse(_texte_reponse(message))
 
         if type_force and resultat["type"] != type_force:
             resultat["type"]  = type_force
@@ -329,17 +353,18 @@ def analyser_details_aem(texte: str, config: dict) -> dict:
     if api_key:
         try:
             client = _get_client(api_key)
-            modele = config.get("modele_claude", "claude-sonnet-4-6")
+            modele = modele_claude(config)
 
             message = client.messages.create(
                 model=modele,
-                max_tokens=256,
+                max_tokens=1024,
                 system=PROMPT_DETAILS_AEM,
                 messages=[{"role": "user",
-                           "content": f"Extrais les heures et le salaire brut de ce document AEM :\n\n{texte_tronque}"}]
+                           "content": f"Extrais les heures et le salaire brut de ce document AEM :\n\n{texte_tronque}"}],
+                **_options_claude(modele),
             )
 
-            contenu = message.content[0].text.strip()
+            contenu = _texte_reponse(message)
             match   = re.search(r'\{.*\}', contenu, re.DOTALL)
             if match:
                 data         = json.loads(match.group(0))
@@ -564,11 +589,12 @@ def tester_connexion_ia(provider_id: str, api_key: str, config: dict | None = No
     texte_test = "Bulletin de paie Mars 2024 Productions XYZ net a payer 1500 EUR"
     try:
         if provider_id == "claude":
-            modele = (config or {}).get("modele_claude", "claude-haiku-4-5-20251001")
+            modele = modele_claude(config)
             client = _get_client(api_key)
             client.messages.create(
-                model=modele, max_tokens=10,
-                messages=[{"role": "user", "content": "ping"}]
+                model=modele, max_tokens=64,
+                messages=[{"role": "user", "content": "ping"}],
+                **_options_claude(modele),
             )
         elif provider_id == "openai":
             _analyser_openai(texte_test, api_key)

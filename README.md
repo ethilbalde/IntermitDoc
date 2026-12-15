@@ -212,7 +212,7 @@ supportés — configurables dans **Outils → Boost IA** :
 
 | Fournisseur | Modèle | Qualité | Latence | Configuration |
 |---|---|---|---|---|
-| **Claude** (Anthropic) | claude-sonnet-4-6 | ⭐⭐⭐⭐⭐ Excellent français | Moyen | Défaut, recommandé |
+| **Claude** (Anthropic) | claude-sonnet-5-5 | ⭐⭐⭐⭐⭐ Excellent français | Moyen | Défaut, recommandé |
 | OpenAI | gpt-4o | ⭐⭐⭐⭐⭐ Très bon | Rapide | Menu Outils → Boost IA |
 | Google Gemini | gemini-1.5-flash | ⭐⭐⭐⭐ Bon multilangue | Rapide | Menu Outils → Boost IA |
 | Mistral | mistral-small-latest | ⭐⭐⭐⭐ Bon, léger | ⭐ Très rapide | Menu Outils → Boost IA |
