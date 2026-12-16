@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Application-level dialogs: settings, backup, AI boost, welcome, updates."""
 import threading
+import webbrowser
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from version import __version__
 import updater
 from config import IA_PROVIDERS, charger_config, sauvegarder_config
-from analyzer import tester_connexion_ia
+from analyzer import tester_connexion_ia, lister_modeles
 
 from ui.commun import DialogueRapport
 from ui.onglet_historique import _DialogueAgenda
@@ -92,14 +93,30 @@ class DialogueBoostIA(tk.Toplevel):
 
             tk.Label(frame_detail, text="Modele :", bg="#F5F5F5", anchor="w", width=10).grid(
                 row=1, column=0, sticky="w", **pad)
-            tk.Entry(frame_detail, textvariable=var_mod, width=35).grid(
-                row=1, column=1, sticky="w", **pad)
+            # Editable: a model missing from the list can still be typed
+            combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                     values=[var_mod.get()])
+            combo_mod.grid(row=1, column=1, sticky="w", **pad)
+            tk.Button(
+                frame_detail, text="↻ Actualiser",
+                command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
+                    self._actualiser_modeles(pid, cb, ls),
+            ).grid(row=1, column=2, padx=4)
 
             tk.Button(
                 frame_detail, text="Tester la connexion",
                 command=lambda pid=provider_id, ls=lbl_statut: self._tester(pid, ls),
                 bg="#1976D2", fg="white", padx=8,
             ).grid(row=2, column=1, sticky="w", padx=6, pady=4)
+
+            lien = tk.Label(
+                frame_detail, text="🔑 Obtenir / recréer une clé API",
+                bg="#F5F5F5", fg="#1565C0", cursor="hand2",
+                font=("", 9, "underline"),
+            )
+            lien.grid(row=3, column=1, sticky="w", padx=6, pady=(0, 4))
+            lien.bind("<Button-1>",
+                      lambda _e, url=meta["url_cle"]: webbrowser.open(url))
 
             # Afficher le panneau si deja active ou cle presente
             if var_en.get() or var_key.get():
@@ -122,6 +139,40 @@ class DialogueBoostIA(tk.Toplevel):
         else:
             frame_detail.pack_forget()
 
+    def _actualiser_modeles(self, provider_id: str, combo: ttk.Combobox,
+                            lbl_statut: tk.Label):
+        cle = self._vars_key[provider_id].get().strip()
+        if not cle:
+            lbl_statut.config(text="Cle manquante", fg="#D32F2F")
+            return
+        lbl_statut.config(text="Chargement...", fg="#1565C0")
+
+        def _run():
+            try:
+                modeles, erreur = lister_modeles(provider_id, cle), ""
+            except Exception as e:
+                modeles, erreur = [], str(e)[:200]
+
+            def _maj():
+                if erreur:
+                    lbl_statut.config(text="✗ Erreur", fg="#D32F2F")
+                    DialogueRapport.afficher(
+                        self, "Liste des modeles",
+                        f"{IA_PROVIDERS[provider_id]['nom']} :\n{erreur}")
+                    return
+                combo.config(values=modeles)
+                lbl_statut.config(text=f"✓ {len(modeles)} modeles", fg="#2E7D32")
+                actuel = self._vars_modele[provider_id].get().strip()
+                if actuel not in modeles:
+                    DialogueRapport.afficher(
+                        self, "Liste des modeles",
+                        f"Le modele actuel « {actuel} » n'est plus propose par "
+                        f"{IA_PROVIDERS[provider_id]['nom']}.\n"
+                        "Choisis-en un dans la liste puis Enregistrer.")
+            self.after(0, _maj)
+
+        threading.Thread(target=_run, daemon=True).start()
+
     def _tester(self, provider_id: str, lbl_statut: tk.Label):
         cle = self._vars_key[provider_id].get().strip()
         if not cle:
@@ -130,8 +181,13 @@ class DialogueBoostIA(tk.Toplevel):
         lbl_statut.config(text="Test en cours...", fg="#1565C0")
         self.update_idletasks()
 
+        # Test the model typed in the field, even if not saved yet
+        cfg_test = charger_config()
+        cfg_test.setdefault("ia_providers", {}).setdefault(provider_id, {})["modele"] = \
+            self._vars_modele[provider_id].get().strip()
+
         def _run():
-            ok, msg = tester_connexion_ia(provider_id, cle, charger_config())
+            ok, msg = tester_connexion_ia(provider_id, cle, cfg_test)
             def _maj():
                 if ok:
                     lbl_statut.config(text="✓ Connexion OK", fg="#2E7D32")

@@ -59,3 +59,44 @@ class TestChargerConfig:
         assert isinstance(result, dict)
         # Should still have default keys
         assert "dossier_base" in result
+
+
+class TestModeleClaude:
+
+    def test_defaut_si_rien(self):
+        assert cfg_module.modele_claude({}) == cfg_module.MODELE_CLAUDE_DEFAUT
+        assert cfg_module.modele_claude(None) == cfg_module.MODELE_CLAUDE_DEFAUT
+
+    def test_champ_fenetre_ia_prioritaire(self):
+        config = {
+            "modele_claude": "claude-opus-5-5",
+            "ia_providers": {"claude": {"modele": "claude-haiku-5-5"}},
+        }
+        assert cfg_module.modele_claude(config) == "claude-haiku-5-5"
+
+    def test_cle_historique_si_champ_vide(self):
+        config = {
+            "modele_claude": "claude-opus-5-5",
+            "ia_providers": {"claude": {"modele": "  "}},
+        }
+        assert cfg_module.modele_claude(config) == "claude-opus-5-5"
+
+    def test_migration_modeles_obsoletes(self, tmp_path):
+        fichier = tmp_path / "config.json"
+        fichier.write_text(json.dumps({
+            "modele_claude": "claude-sonnet-4-6",
+            "ia_providers": {"claude": {"enabled": True, "api_key": "",
+                                        "modele": "claude-haiku-4-5-20251001"}},
+        }), encoding="utf-8")
+        with patch.object(cfg_module, "CONFIG_FILE", fichier):
+            config = charger_config()
+        assert config["modele_claude"] == cfg_module.MODELE_CLAUDE_DEFAUT
+        assert config["ia_providers"]["claude"]["modele"] == cfg_module.MODELE_CLAUDE_DEFAUT
+
+    def test_modele_personnalise_conserve(self, tmp_path):
+        fichier = tmp_path / "config.json"
+        fichier.write_text(json.dumps({"modele_claude": "claude-opus-5-5"}),
+                           encoding="utf-8")
+        with patch.object(cfg_module, "CONFIG_FILE", fichier):
+            config = charger_config()
+        assert config["modele_claude"] == "claude-opus-5-5"
