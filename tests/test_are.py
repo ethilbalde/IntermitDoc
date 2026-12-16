@@ -45,11 +45,26 @@ def test_aj_nette_retraite_only_below_csg_threshold():
     assert net == pytest.approx(62.0 - 1.86)
 
 
-def test_aj_nette_csg_above_threshold():
+def test_aj_nette_csg_above_threshold_without_retraite():
     net, retraite, csg, crds = are.aj_nette(80.0, 200)
+    assert retraite == 0.0
     assert csg == pytest.approx(80 * 0.9825 * 0.062)
     assert crds == pytest.approx(80 * 0.9825 * 0.005)
-    assert net == pytest.approx(80 - retraite - csg - crds)
+    assert net == pytest.approx(80 - csg - crds)
+
+
+def test_aj_nette_reduced_csg():
+    net, _, csg, crds = are.aj_nette(70.0, 200, "reduit")
+    assert csg == pytest.approx(70 * 0.9825 * 0.038)
+    assert net == pytest.approx(70 * (1 - 0.9825 * 0.043))
+
+
+def test_aj_nette_csg_exempt():
+    assert are.aj_nette(70.0, 200, "exonere") == (70.0, 0.0, 0.0, 0.0)
+
+
+def test_aj_nette_unknown_rate_falls_back_to_full():
+    assert are.aj_nette(70.0, 200, "???") == are.aj_nette(70.0, 200, "plein")
 
 
 def test_franchise_cp_capped_at_30():

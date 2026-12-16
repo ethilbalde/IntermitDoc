@@ -21,9 +21,12 @@ SMIC_MENSUEL = 1823.03    # 2026-01-01, 35 h
 SMIC_JOURNALIER = SMIC_HORAIRE * 35 / 7
 
 TAUX_RETRAITE_SJM = 0.0093   # Retraite complémentaire: 0.93 % of the SJM
-SEUIL_CSG = 62.0             # CSG/CRDS only above this gross AJ
-TAUX_CSG = 0.062             # Full rate; 3.8 % for lower taxable income
+SEUIL_CSG = 62.0             # Above it: CSG/CRDS instead of retraite complémentaire
 TAUX_CRDS = 0.005
+# CSG rate depends on the revenu fiscal de référence (shown on the admission letter)
+TAUX_CSG = {"plein": 0.062, "reduit": 0.038, "exonere": 0.0}
+LIBELLES_CSG = {"plein": "Taux plein 6,2 %", "reduit": "Taux réduit 3,8 %",
+                "exonere": "Exonéré"}
 ASSIETTE_CSG = 0.9825
 
 FRANCHISE_CP_MAX = 30
@@ -59,16 +62,22 @@ def sjm(sr: float, nht: float, annexe: str) -> float:
     return sr / jours if jours > 0 else 0.0
 
 
-def aj_nette(aj: float, sjm_val: float) -> tuple:
-    """Return (net, retraite, csg, crds)."""
+def aj_nette(aj: float, sjm_val: float, taux_csg: str = "plein") -> tuple:
+    """Return (net, retraite, csg, crds).
+
+    Tiers from the France Travail guide, confirmed by a real admission letter:
+    retraite complémentaire only up to 62 EUR, CSG/CRDS only above.
+    """
     if aj <= AJ_MIN:
         return aj, 0.0, 0.0, 0.0
-    retraite = sjm_val * TAUX_RETRAITE_SJM
     if aj <= SEUIL_CSG:
+        retraite = sjm_val * TAUX_RETRAITE_SJM
         return aj - retraite, retraite, 0.0, 0.0
-    csg = aj * ASSIETTE_CSG * TAUX_CSG
+    if taux_csg == "exonere":
+        return aj, 0.0, 0.0, 0.0
+    csg = aj * ASSIETTE_CSG * TAUX_CSG.get(taux_csg, TAUX_CSG["plein"])
     crds = aj * ASSIETTE_CSG * TAUX_CRDS
-    return aj - retraite - csg - crds, retraite, csg, crds
+    return aj - csg - crds, 0.0, csg, crds
 
 
 def franchise_cp(nht: float, annexe: str) -> int:

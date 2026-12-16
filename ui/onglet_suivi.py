@@ -19,7 +19,7 @@ from ui.commun import (
 )
 
 def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
-                    annexe: str = "8") -> dict:
+                    annexe: str = "8", taux_csg: str = "plein") -> dict:
     """
     Filtre les docs sur la période et calcule heures, salaires, SJR, employeurs.
     Seuls les AEM comptent pour les heures ; AEM + BP pour les salaires.
@@ -79,7 +79,7 @@ def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
                         key=lambda a: are.aj_brute(total_heures, total_salaire, a)[0])
         aj_estime = are.aj_brute(total_heures, total_salaire, meilleure)[0]
         aj_nette_estime = are.aj_nette(
-            aj_estime, are.sjm(total_salaire, total_heures, meilleure))[0]
+            aj_estime, are.sjm(total_salaire, total_heures, meilleure), taux_csg)[0]
     else:
         aj_estime = 0.0
         aj_nette_estime = 0.0
@@ -593,7 +593,9 @@ class OngletSuivi(tk.Frame):
         d1 = self.var_date_debut.get().strip()
         d2 = self.var_date_fin.get().strip()
         annexe = self._cfg_getter().get("annexe", "8")
-        self._stats = _calculer_stats(self._docs_tous, d1, d2, annexe=annexe)
+        taux_csg = self._cfg_getter().get("taux_csg", "plein")
+        self._stats = _calculer_stats(self._docs_tous, d1, d2, annexe=annexe,
+                                      taux_csg=taux_csg)
         # Stats combinées réel + prévisionnel (pour les jauges)
         # Reconstruct full ISO dates from annee+mois+day before filtering
         docs_prev_comme_docs = []
@@ -606,7 +608,8 @@ class OngletSuivi(tk.Frame):
                 d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
             docs_prev_comme_docs.append(d)
         self._stats_prev = _calculer_stats(
-            self._docs_tous + docs_prev_comme_docs, d1, d2, annexe=annexe
+            self._docs_tous + docs_prev_comme_docs, d1, d2, annexe=annexe,
+            taux_csg=taux_csg
         )
         self._afficher_barre()
         self._afficher_chiffres()
@@ -1165,7 +1168,8 @@ class DialogueCalculARE(tk.Toplevel):
 
             aj_brute, pa, pb, pc = are.aj_brute(total_h, total_sal, ann)
             sjm_ann = are.sjm(total_sal, total_h, ann)
-            aj_nette, retraite, csg, crds = are.aj_nette(aj_brute, sjm_ann)
+            taux_csg = self._cfg.get("taux_csg", "plein")
+            aj_nette, retraite, csg, crds = are.aj_nette(aj_brute, sjm_ann, taux_csg)
             mensuel_brut = aj_brute * 30.4
             mensuel_net  = aj_nette * 30.4
 
@@ -1200,16 +1204,16 @@ class DialogueCalculARE(tk.Toplevel):
             if aj_brute <= self.AJ_MIN:
                 self._ligne(f3, f"Déductions (AJ ≤ {self.AJ_MIN:.2f}€)", "aucune",
                             couleur_val="#555")
-            else:
+            elif aj_brute <= are.SEUIL_CSG:
                 self._ligne(f3, "Retraite complémentaire (0,93% du SJM)",
                             f"- {retraite:.2f} €/jour", couleur_val="#888")
-                if aj_brute <= are.SEUIL_CSG:
-                    self._ligne(f3, f"CSG/CRDS (AJ ≤ {are.SEUIL_CSG:.0f}€)",
-                                "non applicable", couleur_val="#888")
-                else:
-                    self._ligne(f3, "CSG 6,2% + CRDS 0,5% (× 98,25%)",
-                                f"- {csg+crds:.2f} €/jour", couleur_val="#888",
-                                note="CSG 3,8% si revenu fiscal modeste")
+                self._ligne(f3, f"CSG/CRDS (AJ ≤ {are.SEUIL_CSG:.0f}€)",
+                            "non applicable", couleur_val="#888")
+            else:
+                libelle_csg = are.LIBELLES_CSG.get(taux_csg, are.LIBELLES_CSG["plein"])
+                self._ligne(f3, f"CSG + CRDS 0,5% (× 98,25%)",
+                            f"- {csg+crds:.2f} €/jour", couleur_val="#888",
+                            note=f"CSG : {libelle_csg}, à régler dans Paramètres")
             self._ligne(f3, "AJR nette estimée",
                         f"{aj_nette:.2f} €/jour", gras_val=True,
                         couleur_val="#2E7D32")

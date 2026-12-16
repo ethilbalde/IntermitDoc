@@ -137,9 +137,10 @@ L'allocation journalière est estimée avec la formule intermittents **AJ = A + 
 | Plancher | 38,00 € | 44,00 € |
 
 AJ minimale : 31,96 € (depuis juillet 2023, pas de revalorisation en juillet 2026), plafond
-174,80 €/j. Déductions : retraite complémentaire 0,93 % du SJM (salaire ÷ (heures ÷ 8), ou ÷ 10
-en annexe 10) au-delà de 31,96 €/j, plus CSG 6,2 % + CRDS 0,5 % (assiette 98,25 %) au-delà de
-62 €/j. Franchise congés payés : jours travaillés × 2,5 / 24 (max 30 j). Franchise salaires :
+174,80 €/j. Déductions : entre 31,96 et 62 €/j, retraite complémentaire 0,93 % du SJM (salaire ÷
+(heures ÷ 8), ou ÷ 10 en annexe 10) ; au-delà de 62 €/j, CSG + CRDS 0,5 % (assiette 98,25 %)
+à la place. Le taux de CSG (plein 6,2 %, réduit 3,8 % ou exonéré) se règle dans Paramètres,
+d'après la lettre d'ouverture de droits. Franchise congés payés : jours travaillés × 2,5 / 24 (max 30 j). Franchise salaires :
 (SR ÷ SMIC mensuel) × (SJM ÷ (3 × SMIC journalier)) − 27, sans plafond, étalée sur 8 mois max.
 Les droits courent jusqu'à la date anniversaire (12 mois). Toutes ces valeurs sont dans
 `are.py` (vérifiées en décembre 2026). Si votre annexe est « 8+10 », l'estimation retient la
