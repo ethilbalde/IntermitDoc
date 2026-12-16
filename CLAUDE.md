@@ -8,6 +8,10 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - Lancer les tests : `python -m pytest tests/ -v`
 - Compiler l'exe : `python -m PyInstaller intermitdoc.spec --noconfirm`
 - Exe généré : `dist\IntermitDoc\IntermitDoc.exe`
+- Version : `version.py` (`__version__`, lu par `updater.py`) ET `installer.iss` (`MyAppVersion`) — toujours bumper les deux avant de recompiler, sinon l'auto-update reboucle
+- Installeur : `"C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss` → `installer_output\IntermitDoc-Setup-X.Y.Z.exe`
+- Release : assets `IntermitDoc.exe` (nom exact attendu par `updater.py`) + `IntermitDoc-Setup-X.Y.Z.exe`
+- Boost IA (`ui/dialogues.py`) : par fournisseur, lien « 🔑 Obtenir / recréer une clé API » + bouton « ↻ Actualiser » (liste des modèles) ; clé manquante/refusée/réseau → message clair (`_cle_ou_avertir`, `expliquer_erreur_ia`)
 - Logs runtime : `%APPDATA%\IntermitDoc\intermitdoc.log`
 - Config/données : `%APPDATA%\IntermitDoc\` (config.json, employeurs.json, traites.json, previsionnels.json)
 
@@ -25,7 +29,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (69 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (73 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 

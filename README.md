@@ -218,7 +218,11 @@ supportés — configurables dans **Outils → Boost IA** :
 | Mistral | mistral-small-latest | ⭐⭐⭐⭐ Bon, léger | ⭐ Très rapide | Menu Outils → Boost IA |
 
 Créez une clé sur le site du fournisseur choisi
-([console.anthropic.com](https://console.anthropic.com) pour Claude). Sans clé API, le
+([console.anthropic.com](https://console.anthropic.com) pour Claude). Dans **Outils →
+Boost IA**, chaque fournisseur a un lien **🔑 Obtenir / recréer une clé API** qui ouvre
+directement la bonne page, et un bouton **↻ Actualiser** qui récupère la liste des
+modèles disponibles. Si la clé manque, est refusée ou si la connexion internet coupe,
+un message explique quoi faire. Sans clé API, le
 programme classe par heuristiques locales (détection de mots-clés) — plus lent, moins
 précis, mais fonctionnel.
 
