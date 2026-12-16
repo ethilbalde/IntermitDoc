@@ -26,10 +26,11 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `extractor.py` — extraction texte PDF via PyMuPDF (fitz)
 - `analyzer.py` — analyse IA via Claude API (modèle centralisé dans `config.MODELE_CLAUDE_DEFAUT`, actuellement claude-sonnet-5-5) + providers alternatifs (OpenAI, Gemini, Mistral)
 - `config.py` — configuration, logging rotatif, traites.json, employeurs.json
+- `are.py` — valeurs officielles ARE (AJ min, plafond, SMIC, seuils CSG…) et calculs purs (AJ A+B+C, SJM, net, franchises), sans tkinter ; vérifiées en déc. 2026, à revoir à chaque revalorisation (1er juillet) et SMIC (1er janvier)
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (73 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (85 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 

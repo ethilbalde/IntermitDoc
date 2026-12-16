@@ -5,6 +5,7 @@ from tkinter import ttk, filedialog, messagebox
 from datetime import date as _date_today
 from pathlib import Path
 
+import are
 import theme as TH
 
 from ui import commun
@@ -984,24 +985,16 @@ class DialoguePrevisionnel(tk.Toplevel):
 # ---------------------------------------------------------------------------
 class DialogueCalculARE(tk.Toplevel):
     """
-    Estimation ARE et Congés Spectacle — formule officielle France Travail 2025.
+    Estimation ARE et Congés Spectacle — formule officielle France Travail (valeurs décembre 2026).
     Source : Guide pratique intermittents du spectacle (France Travail).
     """
 
-    AJ_MIN      = 31.96   # Base de calcul AJ minimale (€) — juillet 2023
-    PLAFOND_AJ  = 174.80  # Plafond absolu AJ brute (€/j)
-    DUREE_JOURS = 243     # Durée maximale indemnisation (8 mois)
-    CARENCE     = 7       # Jours de carence fixes
-    SMIC_MENSUEL = 1801.80  # SMIC mensuel brut 2025 (€)
-    CONGES_PCT  = 0.10    # Estimation congés spectacle (10% brut)
-
-    # Paramètres par annexe : (coeff_SR1, seuil_SR, coeff_SR2,
-    #                          coeff_NHT1, seuil_NHT, coeff_NHT2,
-    #                          coeff_C, plancher)
-    ANNEXE_PARAMS = {
-        "8":  (0.42, 14400, 0.05,  0.26, 720, 0.08,  0.40, 38.00),
-        "10": (0.36, 13700, 0.05,  0.26, 690, 0.08,  0.70, 44.00),
-    }
+    AJ_MIN        = are.AJ_MIN
+    PLAFOND_AJ    = are.PLAFOND_AJ
+    CARENCE       = are.CARENCE
+    ANNEXE_PARAMS = are.ANNEXE_PARAMS
+    DUREE_JOURS   = 365   # Rights run until the date anniversaire (12 months)
+    CONGES_PCT    = 0.10  # Rough estimate, not an official rate
 
     def __init__(self, parent, stats: dict, cfg: dict):
         super().__init__(parent)
@@ -1030,7 +1023,7 @@ class DialogueCalculARE(tk.Toplevel):
                  bg="#E65100", fg="white",
                  font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
         annexe = self._cfg.get("annexe", "?")
-        tk.Label(hdr, text=f"Annexe {annexe} — taux France Travail 2025",
+        tk.Label(hdr, text=f"Annexe {annexe} — valeurs {are.VALEURS_AU}",
                  bg="#E65100", fg="#FFE0CC",
                  font=("", 9)).pack(side=tk.RIGHT, padx=14)
 
@@ -1064,7 +1057,7 @@ class DialogueCalculARE(tk.Toplevel):
         frame_bas.pack(fill=tk.X, padx=0)
         tk.Label(frame_bas,
                  text="⚠  Ces estimations sont indicatives. Seul France Travail peut calculer vos droits exacts.\n"
-                      "Taux 2025 — peuvent évoluer. Vérifiez sur www.francetravail.fr",
+                      f"Valeurs {are.VALEURS_AU} — peuvent évoluer. Vérifiez sur www.francetravail.fr",
                  font=("", 8), fg="#B71C1C", justify=tk.CENTER).pack()
         tk.Button(frame_bas, text="Fermer", command=self.destroy,
                   padx=14, pady=4).pack(pady=4)
@@ -1101,29 +1094,10 @@ class DialogueCalculARE(tk.Toplevel):
 
     @staticmethod
     def _calc_aj_brute(nht: float, sr: float, annexe: str,
-                       params: tuple, aj_min: float, plafond: float) -> tuple:
-        """Calcule l'AJ brute selon la formule officielle A+B+C."""
-        a1, seuil_sr, a2, b1, seuil_nht, b2, coeff_c, plancher = params
-        partie_a = aj_min * (a1 * min(sr, seuil_sr) + a2 * max(0.0, sr - seuil_sr)) / 5000
-        partie_b = aj_min * (b1 * min(nht, seuil_nht) + b2 * max(0.0, nht - seuil_nht)) / 507
-        partie_c = aj_min * coeff_c
-        aj = partie_a + partie_b + partie_c
-        aj = max(plancher, min(plafond, aj))
-        return aj, partie_a, partie_b, partie_c
-
-    @staticmethod
-    def _calc_aj_nette(aj_brute: float, aj_min: float) -> tuple:
-        """Calcule l'AJ nette avec les déductions par paliers."""
-        if aj_brute < aj_min:
-            return aj_brute, 0.0, 0.0, 0.0
-        # Retraite complémentaire : 3% de l'AJ brute (tous cas ≥ AJ min)
-        retraite = aj_brute * 0.03
-        if aj_brute <= 60.0:
-            return aj_brute - retraite, retraite, 0.0, 0.0
-        # CSG 6,2% + CRDS 0,5% (assiette = 98,25% de l'AJ brute)
-        csg  = aj_brute * 0.9825 * 0.062
-        crds = aj_brute * 0.9825 * 0.005
-        return aj_brute - retraite - csg - crds, retraite, csg, crds
+                       params: tuple = None, aj_min: float = None,
+                       plafond: float = None) -> tuple:
+        """Legacy signature kept for _calculer_stats; values come from are.py."""
+        return are.aj_brute(nht, sr, annexe)
 
     # ── Calcul ───────────────────────────────────────────────────────────────
 
@@ -1173,7 +1147,7 @@ class DialogueCalculARE(tk.Toplevel):
         self._ligne(f2, "SJR = salaire ÷ jours calendaires",
                     f"{sjr:.2f} €/jour", gras_val=True)
         tk.Label(f2,
-                 text="Le SJR sert à calculer la franchise salaires.",
+                 text="Indicatif. Les franchises utilisent le SJM (salaire ÷ jours travaillés), voir plus bas.",
                  font=("", 8), fg="#555").pack(anchor="w")
 
         # ── Sections AJR par annexe ──────────────────────────────────────
@@ -1187,9 +1161,9 @@ class DialogueCalculARE(tk.Toplevel):
 
             f3 = self._section(f"3 — AJR {label_ann}", couleur_ann)
 
-            aj_brute, pa, pb, pc = self._calc_aj_brute(
-                total_h, total_sal, ann, params, self.AJ_MIN, self.PLAFOND_AJ)
-            aj_nette, retraite, csg, crds = self._calc_aj_nette(aj_brute, self.AJ_MIN)
+            aj_brute, pa, pb, pc = are.aj_brute(total_h, total_sal, ann)
+            sjm_ann = are.sjm(total_sal, total_h, ann)
+            aj_nette, retraite, csg, crds = are.aj_nette(aj_brute, sjm_ann)
             mensuel_brut = aj_brute * 30.4
             mensuel_net  = aj_nette * 30.4
 
@@ -1218,17 +1192,22 @@ class DialogueCalculARE(tk.Toplevel):
             self._separateur(f3)
 
             # Déductions AJ nette
-            if aj_brute < self.AJ_MIN:
-                self._ligne(f3, "Déductions (AJ < AJ min)", "aucune", couleur_val="#555")
-            elif aj_brute <= 60.0:
-                self._ligne(f3, "Retraite complémentaire (3%)",
-                            f"- {retraite:.2f} €/jour", couleur_val="#888")
-                self._ligne(f3, "CSG/CRDS (AJ ≤ 60€)", "non applicable", couleur_val="#888")
+            div = are.DIVISEUR_JOURS[ann]
+            self._ligne(f3, f"SJM = salaire ÷ (heures ÷ {div})",
+                        f"{sjm_ann:.2f} €/jour", couleur_val="#555")
+            if aj_brute <= self.AJ_MIN:
+                self._ligne(f3, f"Déductions (AJ ≤ {self.AJ_MIN:.2f}€)", "aucune",
+                            couleur_val="#555")
             else:
-                self._ligne(f3, "Retraite complémentaire (3%)",
+                self._ligne(f3, "Retraite complémentaire (0,93% du SJM)",
                             f"- {retraite:.2f} €/jour", couleur_val="#888")
-                self._ligne(f3, "CSG 6,2% + CRDS 0,5% (× 98,25%)",
-                            f"- {csg+crds:.2f} €/jour", couleur_val="#888")
+                if aj_brute <= are.SEUIL_CSG:
+                    self._ligne(f3, f"CSG/CRDS (AJ ≤ {are.SEUIL_CSG:.0f}€)",
+                                "non applicable", couleur_val="#888")
+                else:
+                    self._ligne(f3, "CSG 6,2% + CRDS 0,5% (× 98,25%)",
+                                f"- {csg+crds:.2f} €/jour", couleur_val="#888",
+                                note="CSG 3,8% si revenu fiscal modeste")
             self._ligne(f3, "AJR nette estimée",
                         f"{aj_nette:.2f} €/jour", gras_val=True,
                         couleur_val="#2E7D32")
@@ -1254,44 +1233,40 @@ class DialogueCalculARE(tk.Toplevel):
         # ── Section 4 : Durée & Franchise ───────────────────────────────
         f4 = self._section("4 — Durée d'indemnisation & Franchises", "#6A1B9A")
 
-        # Franchise congés payés : (jours travaillés × 2,5) / 24, plafonnée 30j
-        nb_jours_contrats = (total_h / 8.0) if total_h else 0  # approximation
-        franchise_cp = min(30, (nb_jours_contrats * 2.5) / 24) if nb_jours_contrats else 0
-        franchise_cp = round(franchise_cp)
-
-        # Franchise salaires : max(0, total_sal/SJR - 27) × 3, plafonnée 75j
-        smic_j = self.SMIC_MENSUEL / 30.5
-        if sjr > 0:
-            franchise_sal = max(0.0, (total_sal / sjr) - 27) * 3
-        else:
-            franchise_sal = 0.0
-        franchise_sal = min(75, round(franchise_sal))
+        ann0 = annexes_a_calculer[0]
+        nb_jours_contrats = are.jours_travailles(total_h, ann0)
+        franchise_cp = are.franchise_cp(total_h, ann0)
+        franchise_sal = are.franchise_salaires(total_sal, total_h, ann0)
+        franchise_sal_mois = are.franchise_salaires_par_mois(franchise_sal)
 
         total_attente = self.CARENCE + franchise_cp + franchise_sal
-        duree_nette   = max(0, self.DUREE_JOURS - total_attente)
-        total_are_brut = aj_brute * self.DUREE_JOURS
-        total_are_net  = aj_nette * self.DUREE_JOURS
+        jours_indemnises = max(0, self.DUREE_JOURS - total_attente)
+        total_are_brut = aj_brute * jours_indemnises
+        total_are_net  = aj_nette * jours_indemnises
 
-        self._ligne(f4, "Durée maximale d'indemnisation",
-                    f"{self.DUREE_JOURS} jours (8 mois)")
+        self._ligne(f4, "Durée des droits",
+                    "jusqu'à la date anniversaire (12 mois)")
         self._separateur(f4)
-        self._ligne(f4, "Délai de carence fixe",
+        self._ligne(f4, "Délai d'attente",
                     f"{self.CARENCE} jours")
         self._ligne(f4, "Franchise congés payés  (j_trav × 2,5 / 24, max 30j)",
                     f"{franchise_cp} jours",
-                    note=f"≈ {nb_jours_contrats:.0f} jours de contrats estimés")
-        self._ligne(f4, "Franchise salaires  (hors SMIC 27j, × 3, max 75j)",
-                    f"{franchise_sal} jours")
+                    note=f"≈ {nb_jours_contrats:.0f} jours travaillés (heures ÷ {are.DIVISEUR_JOURS[ann0]})")
+        self._ligne(f4, "Franchise salaires  (SR/SMIC × SJM/(3×SMIC j) − 27)",
+                    f"{franchise_sal} jours",
+                    note=(f"≈ {franchise_sal_mois} j/mois sur 8 mois max"
+                          if franchise_sal else "salaires sous le seuil"))
         self._separateur(f4)
-        self._ligne(f4, "Délai total avant 1er versement",
+        self._ligne(f4, "Total jours non indemnisés",
                     f"{total_attente} jours", gras_val=True,
                     couleur_val="#6A1B9A")
-        self._ligne(f4, "Durée indemnisable nette estimée",
-                    f"{duree_nette} jours (~{duree_nette//30} mois)")
+        self._ligne(f4, "Jours indemnisables (sans travailler)",
+                    f"{jours_indemnises} jours (~{jours_indemnises//30} mois)")
         self._separateur(f4)
-        self._ligne(f4, "Total ARE brut sur 243 jours",
-                    f"{total_are_brut:.0f} €", gras_val=True)
-        self._ligne(f4, "Total ARE net sur 243 jours",
+        self._ligne(f4, "Total ARE brut sur 12 mois",
+                    f"{total_are_brut:.0f} €", gras_val=True,
+                    note="si vous ne travaillez pas du tout")
+        self._ligne(f4, "Total ARE net sur 12 mois",
                     f"{total_are_net:.0f} €", gras_val=True,
                     couleur_val="#2E7D32")
 
@@ -1301,7 +1276,7 @@ class DialogueCalculARE(tk.Toplevel):
         conges_estim = total_sal * self.CONGES_PCT
 
         self._ligne(f5, "Total salaire brut de la période", f"{total_sal:.2f} €")
-        self._ligne(f5, "Estimation (10% du brut — cotisation employeurs)",
+        self._ligne(f5, "Estimation (≈ 10% du brut, ordre de grandeur)",
                     f"≈ {conges_estim:.2f} €", gras_val=True,
                     couleur_val="#2E7D32")
         tk.Label(f5,
@@ -1317,9 +1292,9 @@ class DialogueCalculARE(tk.Toplevel):
             ("AJR brute",          f"{aj_brute:.2f} €/jour"),
             ("AJR nette",          f"{aj_nette:.2f} €/jour"),
             ("Mensuel net ARE",    f"{mensuel_net:.0f} €/mois"),
-            ("Total ARE net",      f"{total_are_net:.0f} € sur {self.DUREE_JOURS}j"),
+            ("Total ARE net",      f"{total_are_net:.0f} € sur 12 mois"),
             ("Congés Spectacle",   f"≈ {conges_estim:.2f} €"),
-            ("Délai avant paiement", f"{total_attente} jours"),
+            ("Jours non indemnisés", f"{total_attente} jours"),
         ]
         for label, val in recap:
             row = tk.Frame(f6, pady=2)

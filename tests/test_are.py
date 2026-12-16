@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""Tests for are.py (ARE estimation, annexes 8 and 10)."""
+import pytest
+
+import are
+
+
+def test_aj_brute_floor_annexe_8():
+    aj, *_ = are.aj_brute(0, 0, "8")
+    assert aj == 38.00
+
+
+def test_aj_brute_floor_annexe_10():
+    aj, *_ = are.aj_brute(0, 0, "10")
+    assert aj == 44.00
+
+
+def test_aj_brute_formula_annexe_8():
+    aj, a, b, c = are.aj_brute(507, 14400, "8")
+    assert a == pytest.approx(31.96 * 0.42 * 14400 / 5000)
+    assert b == pytest.approx(31.96 * 0.26)
+    assert c == pytest.approx(31.96 * 0.40)
+    assert aj == pytest.approx(a + b + c)
+
+
+def test_aj_brute_ceiling():
+    aj, *_ = are.aj_brute(5000, 10_000_000, "8")
+    assert aj == are.PLAFOND_AJ
+
+
+def test_sjm_uses_annexe_divisor():
+    assert are.sjm(8000, 400, "8") == pytest.approx(8000 / 50)
+    assert are.sjm(8000, 400, "10") == pytest.approx(8000 / 40)
+    assert are.sjm(8000, 0, "8") == 0.0
+
+
+def test_aj_nette_no_deduction_at_minimum():
+    assert are.aj_nette(31.96, 150) == (31.96, 0.0, 0.0, 0.0)
+
+
+def test_aj_nette_retraite_only_below_csg_threshold():
+    net, retraite, csg, crds = are.aj_nette(62.0, 200)
+    assert retraite == pytest.approx(200 * 0.0093)
+    assert csg == 0.0 and crds == 0.0
+    assert net == pytest.approx(62.0 - 1.86)
+
+
+def test_aj_nette_csg_above_threshold():
+    net, retraite, csg, crds = are.aj_nette(80.0, 200)
+    assert csg == pytest.approx(80 * 0.9825 * 0.062)
+    assert crds == pytest.approx(80 * 0.9825 * 0.005)
+    assert net == pytest.approx(80 - retraite - csg - crds)
+
+
+def test_franchise_cp_capped_at_30():
+    assert are.franchise_cp(96 * 8, "8") == 10
+    assert are.franchise_cp(5000, "8") == 30
+
+
+def test_franchise_salaires_zero_for_modest_income():
+    assert are.franchise_salaires(10800, 432, "8") == 0
+
+
+def test_franchise_salaires_formula_high_income():
+    sr, nht = 36000, 576  # 72 worked days, SJM = 500
+    attendu = (sr / are.SMIC_MENSUEL) * (500 / (3 * are.SMIC_JOURNALIER)) - 27
+    assert are.franchise_salaires(sr, nht, "8") == int(attendu)
+    assert are.franchise_salaires(sr, nht, "8") == 27
+
+
+def test_franchise_salaires_spread_over_8_months():
+    assert are.franchise_salaires_par_mois(25) == 4
+    assert are.franchise_salaires_par_mois(0) == 0
