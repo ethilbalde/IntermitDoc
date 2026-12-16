@@ -68,11 +68,17 @@ MODELES_CLAUDE_OBSOLETES = {
     "claude-haiku-4-5-20251001",
 }
 
+# url_cle: page where the user creates an API key (a lost key cannot be
+# recovered, only replaced by a new one)
 IA_PROVIDERS = {
-    "claude":  {"nom": "Claude (Anthropic)", "modele": MODELE_CLAUDE_DEFAUT},
-    "openai":  {"nom": "GPT-4o (OpenAI)",    "modele": "gpt-4o-mini"},
-    "gemini":  {"nom": "Gemini (Google)",     "modele": "gemini-1.5-flash"},
-    "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest"},
+    "claude":  {"nom": "Claude (Anthropic)", "modele": MODELE_CLAUDE_DEFAUT,
+                "url_cle": "https://platform.claude.com/settings/keys"},
+    "openai":  {"nom": "GPT-4o (OpenAI)",    "modele": "gpt-4o-mini",
+                "url_cle": "https://platform.openai.com/api-keys"},
+    "gemini":  {"nom": "Gemini (Google)",     "modele": "gemini-1.5-flash",
+                "url_cle": "https://aistudio.google.com/app/apikey"},
+    "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest",
+                "url_cle": "https://console.mistral.ai/api-keys"},
 }
 
 DEFAULT_CONFIG = {

@@ -5,6 +5,7 @@ Interface graphique principale d'IntermitDoc.
 import io
 import re
 import threading
+import webbrowser
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext, simpledialog
 from datetime import date as _date_today, timedelta
@@ -799,6 +800,15 @@ class DialogueBoostIA(tk.Toplevel):
                 bg="#1976D2", fg="white", padx=8,
             ).grid(row=2, column=1, sticky="w", padx=6, pady=4)
 
+            lien = tk.Label(
+                frame_detail, text="🔑 Obtenir / recréer une clé API",
+                bg="#F5F5F5", fg="#1565C0", cursor="hand2",
+                font=("", 9, "underline"),
+            )
+            lien.grid(row=3, column=1, sticky="w", padx=6, pady=(0, 4))
+            lien.bind("<Button-1>",
+                      lambda _e, url=meta["url_cle"]: webbrowser.open(url))
+
             # Afficher le panneau si deja active ou cle presente
             if var_en.get() or var_key.get():
                 frame_detail.pack(fill=tk.X, pady=(4, 0))
@@ -828,8 +838,13 @@ class DialogueBoostIA(tk.Toplevel):
         lbl_statut.config(text="Test en cours...", fg="#1565C0")
         self.update_idletasks()
 
+        # Test the model typed in the field, even if not saved yet
+        cfg_test = charger_config()
+        cfg_test.setdefault("ia_providers", {}).setdefault(provider_id, {})["modele"] = \
+            self._vars_modele[provider_id].get().strip()
+
         def _run():
-            ok, msg = tester_connexion_ia(provider_id, cle, charger_config())
+            ok, msg = tester_connexion_ia(provider_id, cle, cfg_test)
             def _maj():
                 if ok:
                     lbl_statut.config(text="✓ Connexion OK", fg="#2E7D32")
