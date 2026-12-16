@@ -86,3 +86,21 @@ def test_franchise_salaires_formula_high_income():
 def test_franchise_salaires_spread_over_8_months():
     assert are.franchise_salaires_par_mois(25) == 4
     assert are.franchise_salaires_par_mois(0) == 0
+
+
+def test_rappel_annuel_due_on_new_year():
+    assert are.rappel_annuel_du(2026, 2027) is True
+
+
+def test_rappel_annuel_not_due_same_year():
+    assert are.rappel_annuel_du(2027, 2027) is False
+
+
+def test_rappel_annuel_missing_value_not_due():
+    assert are.rappel_annuel_du(None, 2027) is False
+    assert are.rappel_annuel_du("abc", 2027) is False
+
+
+def test_message_rappel_mentions_current_csg_rate():
+    msg = are.message_rappel_annuel(2027, "reduit")
+    assert "2027" in msg and "3,8" in msg

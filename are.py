@@ -98,3 +98,29 @@ def franchise_salaires(sr: float, nht: float, annexe: str) -> int:
 def franchise_salaires_par_mois(total: int) -> int:
     """Days withheld per month: total spread over at most 8 months, rounded up."""
     return math.ceil(total / FRANCHISE_SAL_MOIS_MAX) if total > 0 else 0
+
+
+def rappel_annuel_du(derniere_annee, annee: int) -> bool:
+    """Yearly January reminder (CSG rate, SMIC, rates) due when not yet acknowledged this year.
+
+    A missing value means a fresh install or upgrade: the caller records the
+    current year without nagging.
+    """
+    try:
+        return int(derniere_annee) < annee
+    except (TypeError, ValueError):
+        return False
+
+
+def message_rappel_annuel(annee: int, taux_csg: str) -> str:
+    libelle = LIBELLES_CSG.get(taux_csg, LIBELLES_CSG["plein"])
+    return (
+        f"Nouvelle année {annee} : deux vérifications pour garder des estimations justes.\n\n"
+        f"1. Taux de CSG sur votre allocation (actuellement : {libelle}).\n"
+        "   France Travail le revoit chaque 1er janvier d'après votre revenu fiscal. "
+        "Vérifiez-le sur votre dernier avis de paiement ou courrier France Travail.\n\n"
+        f"2. Les taux intégrés à l'app (SMIC, taux auto-entrepreneur, AJ minimale) "
+        f"datent de {VALEURS_AU}. Installez la dernière mise à jour d'IntermitDoc "
+        "si une version plus récente existe.\n\n"
+        "Ouvrir les Paramètres maintenant ?"
+    )

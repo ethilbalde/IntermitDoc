@@ -40,6 +40,7 @@ from classifier import (
     creer_structure_dossiers,
     _synchroniser_dossier_mois,
 )
+import are
 import theme as TH
 
 from ui.commun import DialogueRapport
@@ -227,6 +228,24 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
                     self.cfg["dossier_base"] = dlg.dossier_choisi
                 sauvegarder_config(self.cfg)
         self._maj_titre()
+        self._verifier_rappel_annuel()
+
+    def _verifier_rappel_annuel(self):
+        """Once a year, remind to check the CSG rate and the built-in rates."""
+        from datetime import date
+        annee = date.today().year
+        derniere = self.cfg.get("rappel_annuel_annee")
+        if derniere is not None and not are.rappel_annuel_du(derniere, annee):
+            return
+        self.cfg["rappel_annuel_annee"] = annee
+        sauvegarder_config(self.cfg)
+        if derniere is None:
+            return
+        if messagebox.askyesno(
+                "Vérification annuelle",
+                are.message_rappel_annuel(annee, self.cfg.get("taux_csg", "plein")),
+                parent=self):
+            self._ouvrir_parametres()
 
     def _maj_titre(self):
         """Met à jour le titre et rafraîchit les bandeaux de l'onglet suivi."""
