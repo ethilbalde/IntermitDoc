@@ -75,15 +75,14 @@ def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
     if total_heures or total_salaire:
         annexes = ["8", "10"] if annexe == "8+10" else \
                   [annexe if annexe in ("8", "10") else "8"]
-        aj_estime = max(
-            DialogueCalculARE._calc_aj_brute(
-                total_heures, total_salaire, ann,
-                DialogueCalculARE.ANNEXE_PARAMS[ann],
-                DialogueCalculARE.AJ_MIN, DialogueCalculARE.PLAFOND_AJ)[0]
-            for ann in annexes
-        )
+        meilleure = max(annexes,
+                        key=lambda a: are.aj_brute(total_heures, total_salaire, a)[0])
+        aj_estime = are.aj_brute(total_heures, total_salaire, meilleure)[0]
+        aj_nette_estime = are.aj_nette(
+            aj_estime, are.sjm(total_salaire, total_heures, meilleure))[0]
     else:
         aj_estime = 0.0
+        aj_nette_estime = 0.0
 
     return {
         "docs_periode":    docs_periode,
@@ -98,6 +97,7 @@ def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
         "nb_employeurs":   len(employeurs),
         "sjr":             sjr,
         "aj_estime":       aj_estime,
+        "aj_nette_estime": aj_nette_estime,
         "nb_jours":        nb_jours,
         "droits_ouverts":  total_heures >= 507,
     }
@@ -394,7 +394,7 @@ class OngletSuivi(tk.Frame):
             ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
             ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
             ("aj",        "Allocation /jour",   TH.WARNING,        0, 2),
-            ("nb_docs",   "Documents",          TH.TEXT_SECONDARY, 1, 2),
+            ("mois",      "Allocation mois (30 j, net estimé)", TH.SUCCESS, 1, 2),
         ]
 
         for key, titre, color, col, tile_row in kpi_defs:
@@ -779,6 +779,9 @@ class OngletSuivi(tk.Frame):
         sal_prev = sp.get("total_salaire", sal_reel)
         manquantes = s.get("manquantes", 0)
         manq_prev  = sp.get("manquantes", manquantes)
+        # Full month without any worked day: net daily allowance x 30
+        mois_reel = s.get("aj_nette_estime", 0) * 30
+        mois_prev = sp.get("aj_nette_estime", s.get("aj_nette_estime", 0)) * 30
 
         def _avec_prev(reel_txt: str, reel_val, prev_val, prev_txt: str) -> str:
             """Append forecast value (⏳) when it differs from actual."""
@@ -802,10 +805,9 @@ class OngletSuivi(tk.Frame):
                                      s.get("aj_estime", 0),
                                      sp.get("aj_estime", s.get("aj_estime", 0)),
                                      f"~{sp.get('aj_estime', 0):.2f}"),
-            "nb_docs":    _avec_prev(str(s.get("nb_docs", 0)),
-                                     s.get("nb_docs", 0),
-                                     sp.get("nb_docs", s.get("nb_docs", 0)),
-                                     str(sp.get("nb_docs", 0))),
+            "mois":       _avec_prev(f"~{mois_reel:.0f} €",
+                                     mois_reel, mois_prev,
+                                     f"~{mois_prev:.0f} €"),
         }
         for key, val in mises_a_jour.items():
             lbl = self._labels_chiffres.get(key)
