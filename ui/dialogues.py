@@ -9,7 +9,7 @@ from pathlib import Path
 from version import __version__
 import updater
 from config import IA_PROVIDERS, charger_config, sauvegarder_config
-from analyzer import tester_connexion_ia, lister_modeles
+from analyzer import tester_connexion_ia, lister_modeles, expliquer_erreur_ia
 
 from ui.commun import DialogueRapport
 from ui.onglet_historique import _DialogueAgenda
@@ -139,11 +139,25 @@ class DialogueBoostIA(tk.Toplevel):
         else:
             frame_detail.pack_forget()
 
+    def _cle_ou_avertir(self, provider_id: str, lbl_statut: tk.Label) -> str:
+        """Returns the typed key, or explains how to get one when it is empty."""
+        cle = self._vars_key[provider_id].get().strip()
+        if cle:
+            return cle
+        nom = IA_PROVIDERS[provider_id]["nom"]
+        lbl_statut.config(text="Cle manquante", fg="#D32F2F")
+        DialogueRapport.afficher(
+            self, "Cle API manquante",
+            f"Ajoute d'abord une cle API pour {nom}.\n\n"
+            "Clique sur « 🔑 Obtenir / recreer une cle API » pour en creer une, "
+            "colle-la dans le champ « Cle API » puis reessaie.\n\n"
+            "Si tu n'utilises pas ce fournisseur, tu peux l'ignorer.")
+        return ""
+
     def _actualiser_modeles(self, provider_id: str, combo: ttk.Combobox,
                             lbl_statut: tk.Label):
-        cle = self._vars_key[provider_id].get().strip()
+        cle = self._cle_ou_avertir(provider_id, lbl_statut)
         if not cle:
-            lbl_statut.config(text="Cle manquante", fg="#D32F2F")
             return
         lbl_statut.config(text="Chargement...", fg="#1565C0")
 
@@ -151,14 +165,13 @@ class DialogueBoostIA(tk.Toplevel):
             try:
                 modeles, erreur = lister_modeles(provider_id, cle), ""
             except Exception as e:
-                modeles, erreur = [], str(e)[:200]
+                modeles, erreur = [], expliquer_erreur_ia(
+                    IA_PROVIDERS[provider_id]["nom"], e)
 
             def _maj():
                 if erreur:
                     lbl_statut.config(text="✗ Erreur", fg="#D32F2F")
-                    DialogueRapport.afficher(
-                        self, "Liste des modeles",
-                        f"{IA_PROVIDERS[provider_id]['nom']} :\n{erreur}")
+                    DialogueRapport.afficher(self, "Liste des modeles", erreur)
                     return
                 combo.config(values=modeles)
                 lbl_statut.config(text=f"✓ {len(modeles)} modeles", fg="#2E7D32")
@@ -174,9 +187,8 @@ class DialogueBoostIA(tk.Toplevel):
         threading.Thread(target=_run, daemon=True).start()
 
     def _tester(self, provider_id: str, lbl_statut: tk.Label):
-        cle = self._vars_key[provider_id].get().strip()
+        cle = self._cle_ou_avertir(provider_id, lbl_statut)
         if not cle:
-            lbl_statut.config(text="Cle manquante", fg="#D32F2F")
             return
         lbl_statut.config(text="Test en cours...", fg="#1565C0")
         self.update_idletasks()

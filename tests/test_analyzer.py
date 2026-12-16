@@ -159,3 +159,27 @@ class TestListerModeles:
         import analyzer
         with pytest.raises(ValueError):
             analyzer.lister_modeles("xyz", "k")
+
+
+class TestExpliquerErreurIa:
+
+    def test_cle_refusee_http(self):
+        import urllib.error
+        from analyzer import expliquer_erreur_ia
+        exc = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)
+        assert "Cle API refusee par OpenAI" in expliquer_erreur_ia("OpenAI", exc)
+
+    def test_cle_invalide_gemini_400(self):
+        from analyzer import expliquer_erreur_ia
+        exc = Exception("HTTP Error 400: API key not valid")
+        assert "Cle API refusee" in expliquer_erreur_ia("Gemini", exc)
+
+    def test_pas_de_reseau(self):
+        import urllib.error
+        from analyzer import expliquer_erreur_ia
+        exc = urllib.error.URLError("timed out")
+        assert "connexion internet" in expliquer_erreur_ia("Mistral", exc)
+
+    def test_autre_erreur(self):
+        from analyzer import expliquer_erreur_ia
+        assert expliquer_erreur_ia("X", ValueError("boom")) == "X :\nboom"

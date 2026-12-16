@@ -564,6 +564,19 @@ _LISTEURS = {
 }
 
 
+def expliquer_erreur_ia(nom_fournisseur: str, exc: Exception) -> str:
+    """Message en francais clair pour une erreur d'appel a un fournisseur IA."""
+    code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    texte = str(exc)
+    if code in (401, 403) or "api key" in texte.lower() or "api_key" in texte.lower():
+        return (f"Cle API refusee par {nom_fournisseur}.\n"
+                "Verifie-la ou cree-en une nouvelle avec le lien "
+                "« 🔑 Obtenir / recreer une cle API ».")
+    if isinstance(exc, urllib.error.URLError) and not isinstance(exc, urllib.error.HTTPError):
+        return f"Impossible de joindre {nom_fournisseur}. Verifie ta connexion internet."
+    return f"{nom_fournisseur} :\n{texte[:200]}"
+
+
 def lister_modeles(provider_id: str, api_key: str) -> list[str]:
     """
     Modeles disponibles pour cette cle, interroges en direct chez le fournisseur.
