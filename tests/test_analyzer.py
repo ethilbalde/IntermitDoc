@@ -122,3 +122,40 @@ class TestTexteReponse:
         msg = NS(stop_reason="refusal", content=[])
         with pytest.raises(ValueError):
             _texte_reponse(msg)
+
+
+class TestListerModeles:
+
+    def test_openai_garde_les_modeles_chat(self, monkeypatch):
+        import analyzer
+        monkeypatch.setattr(analyzer, "_get_json", lambda url, h=None: {"data": [
+            {"id": "gpt-4o-mini"}, {"id": "text-embedding-3-small"},
+            {"id": "gpt-4o-audio-preview"}, {"id": "o3-mini"}, {"id": "dall-e-3"},
+        ]})
+        assert analyzer.lister_modeles("openai", "k") == ["o3-mini", "gpt-4o-mini"]
+
+    def test_gemini_filtre_generate_content(self, monkeypatch):
+        import analyzer
+        monkeypatch.setattr(analyzer, "_get_json", lambda url, h=None: {"models": [
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+        ]})
+        assert analyzer.lister_modeles("gemini", "k") == ["gemini-2.5-flash"]
+
+    def test_mistral_filtre_chat(self, monkeypatch):
+        import analyzer
+        monkeypatch.setattr(analyzer, "_get_json", lambda url, h=None: {"data": [
+            {"id": "mistral-small-latest", "capabilities": {"completion_chat": True}},
+            {"id": "mistral-embed", "capabilities": {"completion_chat": False}},
+        ]})
+        assert analyzer.lister_modeles("mistral", "k") == ["mistral-small-latest"]
+
+    def test_cle_manquante(self):
+        import analyzer
+        with pytest.raises(ValueError):
+            analyzer.lister_modeles("claude", "  ")
+
+    def test_fournisseur_inconnu(self):
+        import analyzer
+        with pytest.raises(ValueError):
+            analyzer.lister_modeles("xyz", "k")

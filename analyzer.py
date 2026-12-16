@@ -514,6 +514,73 @@ def _appel_http(url: str, headers: dict, body: dict) -> str:
         return resp.read().decode("utf-8")
 
 
+def _get_json(url: str, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+# Non-chat OpenAI models returned by /v1/models
+_OPENAI_EXCLUS = ("embedding", "tts", "whisper", "dall-e", "audio", "realtime",
+                  "image", "moderation", "transcribe", "search", "instruct", "codex")
+
+
+def _modeles_claude(api_key: str) -> list[str]:
+    # API returns newest first: keep that order
+    return [m.id for m in _get_client(api_key).models.list(limit=100)]
+
+
+def _modeles_openai(api_key: str) -> list[str]:
+    data = _get_json("https://api.openai.com/v1/models",
+                     {"Authorization": f"Bearer {api_key}"})
+    ids = [m["id"] for m in data.get("data", [])]
+    garder = [i for i in ids
+              if i.startswith(("gpt-", "o1", "o3", "o4", "o5"))
+              and not any(x in i for x in _OPENAI_EXCLUS)]
+    return sorted(garder, reverse=True)
+
+
+def _modeles_gemini(api_key: str) -> list[str]:
+    data = _get_json(
+        f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}&pageSize=1000")
+    ids = [m["name"].removeprefix("models/") for m in data.get("models", [])
+           if "generateContent" in m.get("supportedGenerationMethods", [])]
+    return sorted(ids, reverse=True)
+
+
+def _modeles_mistral(api_key: str) -> list[str]:
+    data = _get_json("https://api.mistral.ai/v1/models",
+                     {"Authorization": f"Bearer {api_key}"})
+    ids = {m["id"] for m in data.get("data", [])
+           if m.get("capabilities", {}).get("completion_chat")}
+    return sorted(ids)
+
+
+_LISTEURS = {
+    "claude":  _modeles_claude,
+    "openai":  _modeles_openai,
+    "gemini":  _modeles_gemini,
+    "mistral": _modeles_mistral,
+}
+
+
+def lister_modeles(provider_id: str, api_key: str) -> list[str]:
+    """
+    Modeles disponibles pour cette cle, interroges en direct chez le fournisseur.
+    Leve une exception (message lisible) en cas d'echec.
+    """
+    listeur = _LISTEURS.get(provider_id)
+    if listeur is None:
+        raise ValueError("Fournisseur inconnu")
+    if not api_key.strip():
+        raise ValueError("Cle API manquante")
+    try:
+        return listeur(api_key.strip())
+    except AttributeError as e:
+        # Old anthropic SDK without the Models API
+        raise RuntimeError("Paquet 'anthropic' trop ancien : pip install -U anthropic") from e
+
+
 def _analyser_openai(texte: str, api_key: str, modele: str = "gpt-4o-mini") -> dict:
     """Appel OpenAI Chat Completions."""
     try:

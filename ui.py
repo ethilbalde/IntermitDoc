@@ -35,6 +35,7 @@ from analyzer import (
     analyser_document, analyser_document_multi,
     analyser_details_aem, chercher_employeur_connu,
     tester_connexion_ia,
+    lister_modeles,
     extraire_info_nom_fichier, fusionner_info_nom_analyse,
 )
 from classifier import (
@@ -791,8 +792,15 @@ class DialogueBoostIA(tk.Toplevel):
 
             tk.Label(frame_detail, text="Modele :", bg="#F5F5F5", anchor="w", width=10).grid(
                 row=1, column=0, sticky="w", **pad)
-            tk.Entry(frame_detail, textvariable=var_mod, width=35).grid(
-                row=1, column=1, sticky="w", **pad)
+            # Editable: a model missing from the list can still be typed
+            combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                     values=[var_mod.get()])
+            combo_mod.grid(row=1, column=1, sticky="w", **pad)
+            tk.Button(
+                frame_detail, text="↻ Actualiser",
+                command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
+                    self._actualiser_modeles(pid, cb, ls),
+            ).grid(row=1, column=2, padx=4)
 
             tk.Button(
                 frame_detail, text="Tester la connexion",
@@ -829,6 +837,40 @@ class DialogueBoostIA(tk.Toplevel):
             frame_detail.pack(fill=tk.X, pady=(4, 0))
         else:
             frame_detail.pack_forget()
+
+    def _actualiser_modeles(self, provider_id: str, combo: ttk.Combobox,
+                            lbl_statut: tk.Label):
+        cle = self._vars_key[provider_id].get().strip()
+        if not cle:
+            lbl_statut.config(text="Cle manquante", fg="#D32F2F")
+            return
+        lbl_statut.config(text="Chargement...", fg="#1565C0")
+
+        def _run():
+            try:
+                modeles, erreur = lister_modeles(provider_id, cle), ""
+            except Exception as e:
+                modeles, erreur = [], str(e)[:200]
+
+            def _maj():
+                if erreur:
+                    lbl_statut.config(text="✗ Erreur", fg="#D32F2F")
+                    DialogueRapport.afficher(
+                        self, "Liste des modeles",
+                        f"{IA_PROVIDERS[provider_id]['nom']} :\n{erreur}")
+                    return
+                combo.config(values=modeles)
+                lbl_statut.config(text=f"✓ {len(modeles)} modeles", fg="#2E7D32")
+                actuel = self._vars_modele[provider_id].get().strip()
+                if actuel not in modeles:
+                    DialogueRapport.afficher(
+                        self, "Liste des modeles",
+                        f"Le modele actuel « {actuel} » n'est plus propose par "
+                        f"{IA_PROVIDERS[provider_id]['nom']}.\n"
+                        "Choisis-en un dans la liste puis Enregistrer.")
+            self.after(0, _maj)
+
+        threading.Thread(target=_run, daemon=True).start()
 
     def _tester(self, provider_id: str, lbl_statut: tk.Label):
         cle = self._vars_key[provider_id].get().strip()
