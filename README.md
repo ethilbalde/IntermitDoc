@@ -136,9 +136,16 @@ L'allocation journalière est estimée avec la formule intermittents **AJ = A + 
 | C (fixe) | AJ min × 40 % | AJ min × 70 % |
 | Plancher | 38,00 € | 44,00 € |
 
-AJ minimale : 31,96 € (juillet 2023). Déductions appliquées : retraite complémentaire
-3 %, puis CSG 6,2 % + CRDS 0,5 % (assiette 98,25 %) au-delà de 60 €/j. Si votre annexe est
-« 8+10 », l'estimation retient la plus favorable.
+AJ minimale : 31,96 € (depuis juillet 2023, pas de revalorisation en juillet 2026), plafond
+174,80 €/j. Déductions : entre 31,96 et 62 €/j, retraite complémentaire 0,93 % du SJM (salaire ÷
+(heures ÷ 8), ou ÷ 10 en annexe 10) ; au-delà de 62 €/j, CSG + CRDS 0,5 % (assiette 98,25 %)
+à la place. Le taux de CSG (plein 6,2 %, réduit 3,8 % ou exonéré) se règle dans Paramètres,
+d'après la lettre d'ouverture de droits. Chaque année, au premier lancement après le 1er janvier, l'app
+rappelle de revérifier ce taux et d'installer la dernière mise à jour (taux SMIC, AE…). Franchise congés payés : jours travaillés × 2,5 / 24 (max 30 j). Franchise salaires :
+(SR ÷ SMIC mensuel) × (SJM ÷ (3 × SMIC journalier)) − 27, sans plafond, étalée sur 8 mois max.
+Les droits courent jusqu'à la date anniversaire (12 mois). Toutes ces valeurs sont dans
+`are.py` (vérifiées en décembre 2026). Si votre annexe est « 8+10 », l'estimation retient la
+plus favorable.
 
 > ⚠ Ces calculs sont des **estimations** — seul France Travail calcule vos droits exacts.
 > Vous pouvez recouper avec [tauxintermittent.net](http://tauxintermittent.net/allocation-journaliere/).

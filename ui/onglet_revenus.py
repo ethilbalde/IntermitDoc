@@ -29,7 +29,7 @@ CFE_ANNUELLE_AE = 300  # Cotisation Foncière des Entreprises, forfait annuel
 TYPES_ENTREPRISE_AE = {
     "vente":    ("Vente de marchandises (BIC)",           0.123),
     "services": ("Prestations de services (BIC)",         0.212),
-    "bnc":      ("Activité libérale (BNC)",                0.231),
+    "bnc":      ("Activité libérale non réglementée (BNC)", 0.256),
 }
 
 

@@ -301,8 +301,20 @@ class DialogueParametres(tk.Toplevel):
         tk.Entry(frame_taux, textvariable=self.var_taux_net, width=6).pack(side=tk.LEFT)
         tk.Label(frame_taux, text="%", font=("", 8), fg="#666").pack(side=tk.LEFT, padx=4)
 
+        tk.Label(self, text="Taux de CSG sur l'allocation :").grid(
+            row=7, column=0, sticky="w", **pad)
+        self.var_taux_csg = tk.StringVar(value=self.cfg.get("taux_csg", "plein"))
+        frame_csg = tk.Frame(self)
+        frame_csg.grid(row=7, column=1, sticky="w", **pad)
+        for val, label in (("plein", "Plein 6,2 %"), ("reduit", "Réduit 3,8 %"),
+                           ("exonere", "Exonéré")):
+            tk.Radiobutton(frame_csg, text=label, variable=self.var_taux_csg,
+                           value=val).pack(side=tk.LEFT, padx=4)
+        tk.Label(self, text="Indiqué sur votre lettre d'ouverture de droits France Travail",
+                 font=("", 8), fg="#666").grid(row=8, column=1, sticky="w", padx=8)
+
         frame_btn = tk.Frame(self)
-        frame_btn.grid(row=7, column=0, columnspan=2, pady=8)
+        frame_btn.grid(row=9, column=0, columnspan=2, pady=8)
         tk.Button(frame_btn, text="🤖 Boost IA...", bg="#5E35B1", fg="white",
                   command=self._ouvrir_boost_ia).pack(side=tk.LEFT, padx=4)
         tk.Button(frame_btn, text="📅 Agenda...", bg="#00838F", fg="white",
@@ -358,6 +370,7 @@ class DialogueParametres(tk.Toplevel):
         self.cfg["langue_ocr"]       = self.var_lang.get().strip()
         self.cfg["annexe"]           = self.var_annexe.get().strip()
         self.cfg["date_anniversaire"] = self.var_date_ann.get().strip()
+        self.cfg["taux_csg"]         = self.var_taux_csg.get()
         try:
             self.cfg["taux_abattement_net"] = float(self.var_taux_net.get().strip().replace(",", "."))
         except ValueError:
