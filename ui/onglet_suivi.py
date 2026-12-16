@@ -1,0 +1,1356 @@
+# -*- coding: utf-8 -*-
+"""Tab 2 — Suivi Intermittent: ARE tracking, ARE calculation, PDF report."""
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox
+from datetime import date as _date_today
+from pathlib import Path
+
+import theme as TH
+
+from ui import commun
+from ui.commun import (
+    _scanner_tous_docs,
+    SEUIL_SALAIRE_RENTABLE,
+    _deduplication_previsionnels,
+    _prevs_mois_courant_et_precedent,
+    _DialogueRapportDedup,
+    DialogueRapport,
+)
+
+def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
+                    annexe: str = "8") -> dict:
+    """
+    Filtre les docs sur la période et calcule heures, salaires, SJR, employeurs.
+    Seuls les AEM comptent pour les heures ; AEM + BP pour les salaires.
+    `annexe` : "8", "10" ou "8+10" — pilote la formule d'allocation journalière.
+    """
+    try:
+        d_debut = _date_today.fromisoformat(date_debut_str)
+        d_fin   = _date_today.fromisoformat(date_fin_str)
+    except ValueError:
+        return {}
+
+    docs_periode = [
+        d for d in docs
+        if d.get("date_debut", "") >= date_debut_str
+        and d.get("date_fin",   "") <= date_fin_str
+    ]
+
+    total_heures  = 0.0
+    total_salaire = 0.0
+    employeurs    = set()
+    docs_aem = []
+    docs_bp  = []
+
+    for d in docs_periode:
+        emp = d.get("employeur", "")
+        if emp:
+            employeurs.add(emp)
+        if d["type"] == "AEM":
+            docs_aem.append(d)
+            try:
+                total_heures  += float(d["heures"])
+            except (ValueError, TypeError):
+                pass
+            try:
+                total_salaire += float(d["salaire"])
+            except (ValueError, TypeError):
+                pass
+        elif d["type"] == "BP":
+            docs_bp.append(d)
+            try:
+                total_salaire += float(d["salaire"])
+            except (ValueError, TypeError):
+                pass
+
+    # SJR = salaire brut total / jours calendaires de la période
+    nb_jours = max(1, (d_fin - d_debut).days + 1)
+    sjr = total_salaire / nb_jours if total_salaire else 0.0
+
+    # Estimation allocation journalière : formule officielle intermittents
+    # A+B+C — alignée sur DialogueCalculARE et tauxintermittent.net.
+    # Pour "8+10" on calcule les deux annexes et on retient la plus favorable
+    # (le détail par annexe reste visible dans le dialogue Calculer ARE).
+    if total_heures or total_salaire:
+        annexes = ["8", "10"] if annexe == "8+10" else \
+                  [annexe if annexe in ("8", "10") else "8"]
+        aj_estime = max(
+            DialogueCalculARE._calc_aj_brute(
+                total_heures, total_salaire, ann,
+                DialogueCalculARE.ANNEXE_PARAMS[ann],
+                DialogueCalculARE.AJ_MIN, DialogueCalculARE.PLAFOND_AJ)[0]
+            for ann in annexes
+        )
+    else:
+        aj_estime = 0.0
+
+    return {
+        "docs_periode":    docs_periode,
+        "nb_docs":         len(docs_periode),
+        "total_heures":    total_heures,
+        "total_salaire":   total_salaire,
+        "manquantes":      max(0.0, 507 - total_heures),
+        "pct_507":         min(1.0, total_heures / 507),
+        "pct_720":         min(1.0, total_heures / 720),
+        "pct_salaire":     min(1.0, total_salaire / SEUIL_SALAIRE_RENTABLE),
+        "employeurs":      sorted(employeurs),
+        "nb_employeurs":   len(employeurs),
+        "sjr":             sjr,
+        "aj_estime":       aj_estime,
+        "nb_jours":        nb_jours,
+        "droits_ouverts":  total_heures >= 507,
+    }
+
+
+def _generer_pdf_bilan(chemin_dest: str, stats: dict,
+                        date_debut_str: str, date_fin_str: str) -> None:
+    """Génère un PDF bilan avec PyMuPDF (déjà disponible dans l'exe)."""
+    import fitz
+
+    BLEU  = (0.098, 0.376, 0.753)
+    BLANC = (1, 1, 1)
+    NOIR  = (0, 0, 0)
+    GRIS  = (0.95, 0.95, 0.95)
+    VERT  = (0.082, 0.537, 0.231)
+    ROUGE = (0.8, 0.1, 0.1)
+
+    doc  = fitz.open()
+    page = doc.new_page(width=595, height=842)  # A4
+
+    # — En-tête —
+    page.draw_rect(fitz.Rect(0, 0, 595, 70), color=BLEU, fill=BLEU)
+    page.insert_text((30, 44), "BILAN INTERMITTENT DU SPECTACLE", fontsize=17,
+                     color=BLANC, fontname="helv")
+    page.insert_text((30, 62), f"IntermitDoc — généré le {_date_today.today().strftime('%d/%m/%Y')}",
+                     fontsize=9, color=(0.8, 0.9, 1.0), fontname="helv")
+
+    y = 90
+
+    def ligne(texte, taille=10, couleur=NOIR, gras=False, indent=30):
+        nonlocal y
+        fn = "helvB" if gras else "helv"
+        page.insert_text((indent, y), texte, fontsize=taille, color=couleur, fontname=fn)
+        y += taille + 5
+
+    def separateur(couleur=BLEU):
+        nonlocal y
+        page.draw_line((30, y), (565, y), color=couleur, width=0.5)
+        y += 8
+
+    # — Période —
+    ligne(f"Période de référence : {date_debut_str}  →  {date_fin_str}",
+          taille=10, couleur=BLEU, gras=True)
+    y += 4
+    separateur()
+
+    # — Progression heures (507h seuil / 720h max) —
+    ligne("PROGRESSION HEURES  (seuil : 507h — cible : 720h)", taille=11, gras=True)
+    y += 2
+
+    barre_x, barre_w, barre_h = 30, 535, 20
+    # Fond
+    page.draw_rect(fitz.Rect(barre_x, y, barre_x+barre_w, y+barre_h),
+                   color=(0.85, 0.85, 0.85), fill=(0.85, 0.85, 0.85))
+    # Remplissage (échelle = 720h)
+    pct_720 = stats.get("pct_720", 0)
+    fill_w_h = int(barre_w * pct_720)
+    fill_col_h = VERT if stats.get("droits_ouverts") else BLEU
+    if fill_w_h > 0:
+        page.draw_rect(fitz.Rect(barre_x, y, barre_x+fill_w_h, y+barre_h),
+                       color=fill_col_h, fill=fill_col_h)
+    # Marqueur 507h (rouge pointillé)
+    x_507 = barre_x + int(barre_w * 507/720)
+    page.draw_line((x_507, y-3), (x_507, y+barre_h+3), color=ROUGE, width=1.5)
+    page.insert_text((x_507-8, y+barre_h+9), "507h", fontsize=7, color=ROUGE, fontname="helv")
+    # Marqueur 720h (orange)
+    page.insert_text((barre_x+barre_w-14, y+barre_h+9), "720h", fontsize=7,
+                     color=(0.9, 0.4, 0), fontname="helv")
+    # Valeur
+    h_txt = f"{stats.get('total_heures', 0):.0f}h  ({pct_720*100:.0f}% des 720h)"
+    page.insert_text((barre_x+barre_w//2-50, y+14), h_txt,
+                     fontsize=9, color=BLANC, fontname="helvB")
+    y += barre_h + 18
+
+    # — Progression salaire (cible 14 400 €) —
+    ligne("PROGRESSION SALAIRE BRUT  (cible : 14 400 €)", taille=11, gras=True)
+    y += 2
+
+    VIOLET = (0.48, 0.10, 0.55)
+    page.draw_rect(fitz.Rect(barre_x, y, barre_x+barre_w, y+barre_h),
+                   color=(0.85, 0.85, 0.85), fill=(0.85, 0.85, 0.85))
+    pct_sal = stats.get("pct_salaire", 0)
+    fill_w_s = int(barre_w * pct_sal)
+    if fill_w_s > 0:
+        page.draw_rect(fitz.Rect(barre_x, y, barre_x+fill_w_s, y+barre_h),
+                       color=VIOLET, fill=VIOLET)
+    page.insert_text((barre_x+barre_w-22, y+barre_h+9), "14 400€", fontsize=7,
+                     color=(0.9, 0.4, 0), fontname="helv")
+    s_txt = f"{stats.get('total_salaire', 0):.0f} €  ({pct_sal*100:.0f}% des 14 400 €)"
+    page.insert_text((barre_x+barre_w//2-55, y+14), s_txt,
+                     fontsize=9, color=BLANC, fontname="helvB")
+    y += barre_h + 18
+
+    statut = "DROITS OUVERTS" if stats.get("droits_ouverts") else \
+             f"{stats.get('manquantes', 0):.0f}h manquantes pour ouvrir les droits"
+    statut_col = VERT if stats.get("droits_ouverts") else ROUGE
+    ligne(statut, taille=11, couleur=statut_col, gras=True)
+    y += 4
+    separateur()
+
+    # — Chiffres clés —
+    ligne("CHIFFRES CLÉS", taille=11, gras=True)
+    y += 2
+    chiffres = [
+        ("Heures travaillées",     f"{stats.get('total_heures', 0):.1f} h"),
+        ("Salaire brut total",     f"{stats.get('total_salaire', 0):.2f} EUR"),
+        ("Nombre de contrats AEM", str(len([d for d in stats.get('docs_periode', []) if d['type']=='AEM']))),
+        ("Employeurs différents",  str(stats.get('nb_employeurs', 0))),
+        ("Jours calendaires",      str(stats.get('nb_jours', 0))),
+        ("SJR estimé",             f"{stats.get('sjr', 0):.2f} EUR/jour"),
+        ("Allocation estimée",     f"~{stats.get('aj_estime', 0):.2f} EUR/jour"),
+    ]
+    for label, val in chiffres:
+        page.draw_rect(fitz.Rect(30, y-10, 565, y+4), color=GRIS, fill=GRIS)
+        page.insert_text((34, y),  label, fontsize=9.5, color=NOIR, fontname="helv")
+        page.insert_text((380, y), val,   fontsize=9.5, color=BLEU, fontname="helvB")
+        y += 18
+
+    y += 4
+    separateur()
+
+    # — Employeurs —
+    ligne("EMPLOYEURS SUR LA PÉRIODE", taille=11, gras=True)
+    y += 2
+    for emp in stats.get("employeurs", []):
+        ligne(f"• {emp}", taille=9.5, indent=40)
+
+    y += 4
+    separateur()
+
+    # — Tableau des contrats —
+    ligne("DÉTAIL DES CONTRATS", taille=11, gras=True)
+    y += 4
+
+    col_x = [30, 100, 170, 290, 400, 470]
+    entetes = ["Type", "Début", "Fin", "Employeur", "Heures", "Salaire"]
+    page.draw_rect(fitz.Rect(30, y-10, 565, y+4), color=BLEU, fill=BLEU)
+    for cx, ent in zip(col_x, entetes):
+        page.insert_text((cx, y), ent, fontsize=8.5, color=BLANC, fontname="helvB")
+    y += 14
+
+    for i, d in enumerate(stats.get("docs_periode", [])):
+        if y > 800:  # sécurité : nouvelle page si débordement
+            page = doc.new_page(width=595, height=842)
+            y = 40
+        bg = GRIS if i % 2 == 0 else BLANC
+        page.draw_rect(fitz.Rect(30, y-9, 565, y+5), color=bg, fill=bg)
+        vals = [d["type"], d["date_debut"], d["date_fin"],
+                d["employeur"][:20], f"{d['heures']}h" if d['heures'] else "-",
+                f"{d['salaire']} EUR" if d['salaire'] else "-"]
+        for cx, v in zip(col_x, vals):
+            page.insert_text((cx, y), str(v), fontsize=8, color=NOIR, fontname="helv")
+        y += 14
+
+    # — Note légale —
+    y += 10
+    separateur((0.7, 0.7, 0.7))
+    ligne("Note : les calculs SJR et allocation sont des estimations. "
+          "Seul France Travail peut déterminer vos droits exacts.",
+          taille=7.5, couleur=(0.5, 0.5, 0.5))
+
+    doc.save(chemin_dest)
+    doc.close()
+
+
+# ---------------------------------------------------------------------------
+# Onglet Suivi Intermittent
+# ---------------------------------------------------------------------------
+class OngletSuivi(tk.Frame):
+    """Tableau de bord du suivi des droits intermittent."""
+
+    def __init__(self, parent, cfg_getter, **kwargs):
+        super().__init__(parent, **kwargs)
+        self._cfg_getter  = cfg_getter
+        self._docs_tous   = []
+        self._prevs       = []
+        self._stats       = {}
+        self._stats_prev  = {}   # stats incluant le prévisionnel
+        self._construire()
+
+    # ---- Construction -------------------------------------------------------
+
+    def _construire(self):
+        # ── Barre du haut : dossier + période ──────────────────────────────
+        frame_top = tk.LabelFrame(self, text="Source & Période", padx=8, pady=6)
+        frame_top.pack(fill=tk.X, padx=10, pady=(8, 4))
+
+        # Dossier
+        row1 = tk.Frame(frame_top)
+        row1.pack(fill=tk.X, pady=2)
+        tk.Label(row1, text="Dossier :", width=10, anchor="w").pack(side=tk.LEFT)
+        self.var_dossier = tk.StringVar()
+        tk.Entry(row1, textvariable=self.var_dossier, width=55).pack(
+            side=tk.LEFT, padx=4, fill=tk.X, expand=True)
+        tk.Button(row1, text="Parcourir...",
+                  command=self._choisir_dossier).pack(side=tk.LEFT, padx=2)
+        tk.Button(row1, text="Actualiser",
+                  command=self._actualiser,
+                  bg="#1976D2", fg="white").pack(side=tk.LEFT, padx=2)
+
+        # Date anniversaire (ligne 2)
+        row2 = tk.Frame(frame_top)
+        row2.pack(fill=tk.X, pady=2)
+        tk.Label(row2, text="Date anniv. :", width=10, anchor="w").pack(side=tk.LEFT)
+        cfg_init = self._cfg_getter()
+        self.var_date_ann_suivi = tk.StringVar(value=cfg_init.get("date_anniversaire", ""))
+        entry_ann = tk.Entry(row2, textvariable=self.var_date_ann_suivi, width=8)
+        entry_ann.pack(side=tk.LEFT, padx=4)
+        tk.Label(row2, text="(JJ/MM)", fg="#888", font=("", 8)).pack(side=tk.LEFT)
+        tk.Button(row2, text="Appliquer date",
+                  command=self._appliquer_date_ann,
+                  bg="#4CAF50", fg="white", padx=6).pack(side=tk.LEFT, padx=8)
+        tk.Label(row2, text="→ la période commence le lendemain de cette date",
+                 fg="#888", font=("", 8)).pack(side=tk.LEFT)
+
+        # Période manuelle (ligne 3)
+        row3 = tk.Frame(frame_top)
+        row3.pack(fill=tk.X, pady=2)
+        tk.Label(row3, text="Période :", width=10, anchor="w").pack(side=tk.LEFT)
+        today     = _date_today.today()
+        an_pass   = today.replace(year=today.year - 1)
+        self.var_date_debut = tk.StringVar(value=str(an_pass))
+        self.var_date_fin   = tk.StringVar(value=str(today))
+        tk.Label(row3, text="du").pack(side=tk.LEFT)
+        tk.Entry(row3, textvariable=self.var_date_debut, width=12).pack(side=tk.LEFT, padx=4)
+        tk.Label(row3, text="au").pack(side=tk.LEFT)
+        tk.Entry(row3, textvariable=self.var_date_fin, width=12).pack(side=tk.LEFT, padx=4)
+        tk.Button(row3, text="Appliquer",
+                  command=self._recalculer,
+                  bg="#F57C00", fg="white").pack(side=tk.LEFT, padx=6)
+        tk.Label(row3, text="(format YYYY-MM-DD)", fg="#888", font=("", 8)).pack(side=tk.LEFT)
+
+        # ── Bandeau annexe ────────────────────────────────────────────────
+        self._lbl_annexe = tk.Label(self, text="", font=("", 9, "bold"),
+                                     fg="white", pady=3, anchor="center")
+        self._lbl_annexe.pack(fill=tk.X, padx=10, pady=(0, 2))
+        self._maj_lbl_annexe()
+
+        # ── Bandeau date anniversaire ──────────────────────────────────────
+        self._lbl_anniversaire = tk.Label(self, text="", font=("", 9),
+                                           fg="white", pady=3, anchor="center",
+                                           cursor="hand2")
+        self._lbl_anniversaire.pack(fill=tk.X, padx=10, pady=(0, 4))
+        self._maj_lbl_anniversaire()
+
+        # ── Zone tableau de bord (2 cartes côte à côte) ───────────────────
+        frame_dash = tk.Frame(self)
+        frame_dash.pack(fill=tk.X, padx=10, pady=4)
+
+        # Carte gauche : progression + prévisionnel
+        self._carte_507 = tk.LabelFrame(frame_dash, text="Progression & Prévisionnel",
+                                         padx=10, pady=8, width=310)
+        self._carte_507.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
+        self._carte_507.pack_propagate(False)
+
+        self._canvas_barre = tk.Canvas(self._carte_507, height=118,
+                                        bg="white", highlightthickness=0)
+        self._canvas_barre.pack(fill=tk.X, pady=(4, 2))
+
+        self.lbl_statut = tk.Label(self._carte_507, text="—",
+                                    font=("", 10, "bold"), wraplength=280)
+        self.lbl_statut.pack(pady=1)
+
+        self.lbl_progression = tk.Label(self._carte_507, text="",
+                                         font=("", 9), fg="#555", wraplength=280)
+        self.lbl_progression.pack(pady=0)
+
+        self.lbl_employeurs = tk.Label(self._carte_507, text="",
+                                        font=("", 9), fg="#555", wraplength=280)
+        self.lbl_employeurs.pack(pady=1)
+
+        self.lbl_alerte_salaire = tk.Label(self._carte_507, text="",
+                                            font=("", 9, "bold"), fg="#C62828",
+                                            wraplength=280, justify="left")
+        self.lbl_alerte_salaire.pack(pady=(2, 0))
+
+        # Bouton + Prévisionnel
+        tk.Button(self._carte_507, text="+ Ajouter un contrat prévisionnel",
+                  command=self._ajouter_previsionnel,
+                  bg="#7B1FA2", fg="white", pady=3).pack(pady=(4, 2))
+
+        # Carte droite : KPI tiles (2-column grid)
+        self._carte_chiffres = tk.LabelFrame(frame_dash, text="  Indicateurs  ",
+                                              padx=8, pady=6, width=300)
+        self._carte_chiffres.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(5, 0))
+        self._carte_chiffres.pack_propagate(False)
+
+        self._labels_chiffres = {}
+
+        # KPI definition: key, label, color, col, row
+        kpi_defs = [
+            ("heures",    "Heures travaillées", TH.PRIMARY_DARK,  0, 0),
+            ("manquantes","Heures manquantes",  TH.DANGER,         1, 0),
+            ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
+            ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
+            ("aj",        "Allocation /jour",   TH.WARNING,        0, 2),
+            ("nb_docs",   "Documents",          TH.TEXT_SECONDARY, 1, 2),
+        ]
+
+        for key, titre, color, col, tile_row in kpi_defs:
+            tile = tk.Frame(self._carte_chiffres,
+                            relief=tk.GROOVE, bd=1,
+                            padx=8, pady=6)
+            tile.grid(row=tile_row, column=col,
+                      padx=4, pady=4, sticky="nsew")
+            self._carte_chiffres.grid_columnconfigure(col, weight=1)
+
+            lbl_val = tk.Label(tile, text="—",
+                               font=TH.FONT_KPI_VALUE, fg=color, anchor="center")
+            lbl_val.pack(fill=tk.X)
+
+            tk.Label(tile, text=titre,
+                     font=TH.FONT_KPI_LABEL,
+                     fg=TH.TEXT_MUTED, anchor="center").pack(fill=tk.X)
+
+            self._labels_chiffres[key] = lbl_val
+
+        # ── Barre du bas : bouton export ───────────────────────────────────
+        frame_bas = tk.Frame(self, pady=6)
+        frame_bas.pack(fill=tk.X, padx=10)
+
+        tk.Button(frame_bas, text="Exporter PDF bilan",
+                  command=self._exporter_pdf,
+                  bg="#1976D2", fg="white",
+                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+
+        tk.Button(frame_bas, text="Calculer ARE & Congés Spectacle",
+                  command=self._ouvrir_calcul_are,
+                  bg="#E65100", fg="white",
+                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+
+        self.lbl_bas = tk.Label(frame_bas, text="",
+                                 font=("", 9), fg="#555")
+        self.lbl_bas.pack(side=tk.LEFT, padx=10)
+
+        tk.Label(frame_bas,
+                 text="⚠  SJR et allocation sont des estimations — seul France Travail calcule vos droits exacts.",
+                 font=("", 8), fg="#B71C1C", wraplength=460, justify=tk.LEFT).pack(
+            side=tk.RIGHT, padx=4)
+
+    # ---- Logique ------------------------------------------------------------
+
+    def _maj_lbl_annexe(self):
+        """Met à jour le bandeau d'annexe selon la config."""
+        cfg = self._cfg_getter()
+        annexe = cfg.get("annexe", "")
+        infos = {
+            "8":    ("Annexe 8 — Technicien du spectacle", "#1565C0"),
+            "10":   ("Annexe 10 — Artiste du spectacle",   "#6A1B9A"),
+            "8+10": ("Annexes 8 & 10 — Technicien + Artiste", "#2E7D32"),
+        }
+        if annexe in infos:
+            texte, couleur = infos[annexe]
+            self._lbl_annexe.config(text=texte, bg=couleur)
+        else:
+            self._lbl_annexe.config(
+                text="Annexe non définie — allez dans Outils → Paramètres",
+                bg="#B71C1C")
+
+    def _maj_lbl_anniversaire(self, heures: float = -1):
+        """Calcule et affiche le compte à rebours avant la date anniversaire.
+        La couleur reflète l'état des heures : rouge <507h, bleu ≥507h, vert ≥720h.
+        heures=-1 signifie 'inconnu' (init avant le premier calcul).
+        """
+        from datetime import date as _d
+        cfg = self._cfg_getter()
+        date_ann_str = cfg.get("date_anniversaire", "").strip()  # format JJ/MM
+        if not date_ann_str:
+            self._lbl_anniversaire.config(
+                text="Date anniversaire non définie — configurez-la dans Paramètres",
+                bg="#757575")
+            return
+
+        # Couleur selon état des heures
+        if heures < 0:
+            heures = getattr(self, "_stats", {}).get("total_heures", -1)
+        if heures >= 720:
+            couleur_h = "#2E7D32"   # vert
+        elif heures >= 507:
+            couleur_h = "#1565C0"   # bleu
+        else:
+            couleur_h = "#B71C1C"   # rouge
+
+        try:
+            jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
+            today = _d.today()
+            ann = _d(today.year, mois, jour)
+            if ann <= today:   # <= car le lendemain de la date anniv démarre la période
+                ann = _d(today.year + 1, mois, jour)
+            jours_restants = (ann - today).days
+
+            if jours_restants == 0:
+                txt = "⚠  Date anniversaire AUJOURD'HUI — Contactez France Travail maintenant !"
+            elif jours_restants <= 7:
+                txt = f"⚠  Date anniversaire dans {jours_restants} jour(s) — {ann.strftime('%d/%m/%Y')} — Urgence !"
+            elif jours_restants <= 30:
+                txt = f"⚠  Date anniversaire dans {jours_restants} jours — {ann.strftime('%d/%m/%Y')} — Vérifiez vos droits"
+            elif jours_restants <= 60:
+                txt = f"Date anniversaire dans {jours_restants} jours — {ann.strftime('%d/%m/%Y')}"
+            else:
+                txt = f"Date anniversaire : {ann.strftime('%d/%m/%Y')}  ({jours_restants} jours)"
+
+            self._lbl_anniversaire.config(text=txt, bg=couleur_h)
+        except Exception:
+            self._lbl_anniversaire.config(
+                text="Date anniversaire invalide (format attendu : JJ/MM)",
+                bg="#757575")
+
+    def _appliquer_date_ann(self):
+        """Sauvegarde la date anniversaire depuis le champ Suivi et recalcule."""
+        from config import charger_config, sauvegarder_config
+        val = self.var_date_ann_suivi.get().strip()
+        # Valider format JJ/MM
+        import re as _re
+        if val and not _re.match(r"^\d{2}/\d{2}$", val):
+            messagebox.showwarning("Format invalide",
+                "La date anniversaire doit être au format JJ/MM (ex: 15/06).",
+                parent=self)
+            return
+        cfg = self._cfg_getter()
+        cfg["date_anniversaire"] = val
+        sauvegarder_config(cfg)
+        self._maj_lbl_anniversaire()
+        # Recalculer la période depuis la date anniversaire
+        if val:
+            self._appliquer_periode_anniversaire(val)
+
+    def _appliquer_periode_anniversaire(self, date_ann_str: str):
+        """Calcule et applique la période actuelle basée sur la date anniversaire."""
+        from datetime import date, timedelta
+        try:
+            jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
+            today = date.today()
+            # Date anniversaire précédente = début de période (lendemain)
+            anniv_prec = date(today.year, mois, jour)
+            if anniv_prec >= today:
+                anniv_prec = date(today.year - 1, mois, jour)
+            debut = anniv_prec + timedelta(days=1)
+            # Date anniversaire courante = fin de période
+            fin = date(anniv_prec.year + 1, mois, jour)
+            self.var_date_debut.set(str(debut))
+            self.var_date_fin.set(str(fin))
+            self._recalculer()
+        except (ValueError, IndexError):
+            pass
+
+    def _choisir_dossier(self):
+        d = filedialog.askdirectory(title="Choisir le dossier de documents classifiés")
+        if d:
+            self.var_dossier.set(d)
+            self._actualiser()
+
+    def _actualiser(self):
+        """Recharge tous les docs du dossier, déduplique les prévisionnels et recalcule."""
+        from previsionnel import charger_previsionnels
+        dossier = self.var_dossier.get().strip()
+        cfg = self._cfg_getter()
+        if not dossier:
+            dossier = cfg.get("dossier_base", "")
+            if dossier:
+                self.var_dossier.set(dossier)
+        if not dossier or not Path(dossier).is_dir():
+            messagebox.showwarning("Dossier invalide",
+                                   "Sélectionnez un dossier contenant vos documents classifiés.")
+            return
+        self._docs_tous = _scanner_tous_docs(dossier)
+
+        # Déduplication prévisionnels vs AEM réels
+        if not commun._dedup_en_cours:
+            commun._dedup_en_cours = True
+            self.after(60000, self._reset_dedup)
+            rapport = _deduplication_previsionnels(self._docs_tous)
+            en_attente_visibles = _prevs_mois_courant_et_precedent(rapport["en_attente"])
+            if rapport["supprimes"] or rapport["conflits"] or en_attente_visibles:
+                _DialogueRapportDedup(self, rapport["supprimes"],
+                                      rapport["conflits"], en_attente_visibles)
+
+        # Recharger après suppressions éventuelles
+        self._prevs = charger_previsionnels()
+
+        # Si date anniversaire configurée, calculer automatiquement la période
+        date_ann = cfg.get("date_anniversaire", "").strip()
+        if date_ann:
+            self._appliquer_periode_anniversaire(date_ann)
+        else:
+            self._recalculer()
+
+    def _reset_dedup(self):
+        commun._dedup_en_cours = False
+
+    def _recalculer(self):
+        """Recalcule les stats réel + prévisionnel et met à jour l'UI."""
+        d1 = self.var_date_debut.get().strip()
+        d2 = self.var_date_fin.get().strip()
+        annexe = self._cfg_getter().get("annexe", "8")
+        self._stats = _calculer_stats(self._docs_tous, d1, d2, annexe=annexe)
+        # Stats combinées réel + prévisionnel (pour les jauges)
+        # Reconstruct full ISO dates from annee+mois+day before filtering
+        docs_prev_comme_docs = []
+        for p in self._prevs:
+            d = {**p, "type": p.get("type", "AEM")}
+            a, mo, dd_raw = d.get("annee", ""), d.get("mois", ""), d.get("date_debut", "")
+            df_raw = d.get("date_fin", dd_raw)
+            if a and mo and dd_raw and len(dd_raw) == 2:
+                d["date_debut"] = f"{a}-{mo}-{dd_raw}"
+                d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
+            docs_prev_comme_docs.append(d)
+        self._stats_prev = _calculer_stats(
+            self._docs_tous + docs_prev_comme_docs, d1, d2, annexe=annexe
+        )
+        self._afficher_barre()
+        self._afficher_chiffres()
+        self._maj_resume_periode()
+
+    def _ajouter_previsionnel(self):
+        """Ouvre le dialogue de saisie d'un contrat prévisionnel."""
+        from previsionnel import ajouter_previsionnel, charger_previsionnels
+        dlg = DialoguePrevisionnel(self)
+        self.wait_window(dlg)
+        if dlg.contrat:
+            ajouter_previsionnel(dlg.contrat)
+            self._prevs = charger_previsionnels()
+            self._recalculer()
+            self._log_externe(
+                f"[Prévi] Ajouté : {dlg.contrat.get('employeur','')} "
+                f"{dlg.contrat.get('date_debut','')} "
+                f"{dlg.contrat.get('heures','')}h"
+            )
+
+    def _log_externe(self, msg: str):
+        """Log vers la console principale si disponible."""
+        try:
+            master = self.winfo_toplevel()
+            if hasattr(master, "_log"):
+                master._log(msg)
+        except Exception:
+            pass
+
+    def _afficher_barre(self):
+        """
+        Dessine 3 barres superposées réel+prévisionnel :
+        - Heures (échelle 720h, seuil 507h)
+        - Salaire (échelle 14 400€)
+        Prévisionnel en fond semi-opaque, réel en plein par-dessus.
+        """
+        c = self._canvas_barre
+        c.update_idletasks()
+        W = c.winfo_width() or 280
+        c.delete("all")
+
+        s      = self._stats
+        sp     = self._stats_prev   # stats réel + prévisionnel cumulé
+
+        heures  = s.get("total_heures",  0)
+        salaire = s.get("total_salaire", 0)
+        droits  = s.get("droits_ouverts", False)
+        h_prev  = sp.get("total_heures",  heures)
+        s_prev  = sp.get("total_salaire", salaire)
+
+        BW = W - 8   # largeur utile de la barre
+
+        def _barre_duo(y0, y1, pct_reel, pct_prev,
+                       couleur_reel, couleur_prev,
+                       pct_seuil, label, label_seuil, label_max, val_txt):
+            """Barre avec fond prévisionnel + remplissage réel par-dessus."""
+            # Fond gris
+            c.create_rectangle(4, y0, W-4, y1, fill="#E0E0E0", outline="")
+            # Barre prévisionnel (couleur claire)
+            fw_p = max(0, int(BW * min(1.0, pct_prev)))
+            if fw_p:
+                c.create_rectangle(4, y0, 4+fw_p, y1, fill=couleur_prev, outline="")
+            # Barre réel (couleur pleine)
+            fw_r = max(0, int(BW * min(1.0, pct_reel)))
+            if fw_r:
+                c.create_rectangle(4, y0, 4+fw_r, y1, fill=couleur_reel, outline="")
+            # Marqueur seuil (rouge pointillé)
+            if pct_seuil > 0:
+                x_s = 4 + int(BW * pct_seuil)
+                c.create_line(x_s, y0-2, x_s, y1+2, fill="#D32F2F", width=1, dash=(3, 2))
+                c.create_text(x_s, y1+3, text=label_seuil, anchor="n",
+                              font=("", 6), fill="#D32F2F")
+            # Marqueur max (orange)
+            c.create_line(W-4, y0-2, W-4, y1+2, fill="#E65100", width=2)
+            c.create_text(W-4, y1+3, text=label_max, anchor="n",
+                          font=("", 6), fill="#E65100")
+            # Label gauche
+            c.create_text(6, y0-5, text=label, anchor="sw",
+                          font=("", 7, "bold"), fill="#444")
+            # Valeur au centre
+            txt_col = "white" if fw_r > BW//2 else ("#333" if fw_p < BW//2 else "#333")
+            c.create_text(W//2, (y0+y1)//2, text=val_txt,
+                          font=("", 8, "bold"), fill=txt_col)
+
+        # ── Barre 1 : Heures (échelle 720h) ───────────────────────────────
+        _barre_duo(
+            y0=10, y1=32,
+            pct_reel=s.get("pct_720", 0),
+            pct_prev=min(1.0, h_prev / 720),
+            couleur_reel="#1565C0" if not droits else "#2E7D32",
+            couleur_prev="#90CAF9" if not droits else "#A5D6A7",
+            pct_seuil=507/720,
+            label="Heures  (réel / prévi)",
+            label_seuil="507h",
+            label_max="720h",
+            val_txt=f"Réel {heures:.0f}h  |  Prévi {h_prev:.0f}h",
+        )
+
+        # ── Barre 2 : Salaire (échelle 14 400€) ───────────────────────────
+        _barre_duo(
+            y0=50, y1=72,
+            pct_reel=s.get("pct_salaire", 0),
+            pct_prev=min(1.0, s_prev / SEUIL_SALAIRE_RENTABLE),
+            couleur_reel="#4A148C",
+            couleur_prev="#CE93D8",
+            pct_seuil=0,
+            label="Salaire brut  (réel / prévi)",
+            label_seuil="",
+            label_max="14 400€",
+            val_txt=f"Réel {salaire:.0f}€  |  Prévi {s_prev:.0f}€",
+        )
+
+        # ── Légende ───────────────────────────────────────────────────────
+        c.create_rectangle(4, 88, 16, 98, fill="#1565C0", outline="")
+        c.create_text(20, 93, text="Réel", anchor="w", font=("", 7), fill="#333")
+        c.create_rectangle(60, 88, 72, 98, fill="#90CAF9", outline="")
+        c.create_text(76, 93, text="Prévisionnel", anchor="w", font=("", 7), fill="#333")
+        c.create_line(120, 93, 130, 93, fill="#D32F2F", width=1, dash=(3, 2))
+        c.create_text(133, 93, text="Seuil 507h", anchor="w", font=("", 7), fill="#D32F2F")
+        c.create_line(195, 88, 195, 98, fill="#E65100", width=2)
+        c.create_text(199, 93, text="Cible max", anchor="w", font=("", 7), fill="#E65100")
+
+        # Statut + indicateur de progression détaillé
+        if droits:
+            surplus = heures - 507
+            self.lbl_statut.config(text="✓ Droits ouverts (≥ 507h)", fg="#2E7D32")
+            if heures >= 720:
+                prog_txt = f"+{heures-507:.0f}h au-delà du seuil · Cible 720h atteinte ✓"
+                prog_col = "#2E7D32"
+            else:
+                manq_720 = 720 - heures
+                prog_txt = f"+{surplus:.0f}h au-delà de 507h · Il manque {manq_720:.0f}h pour 720h"
+                prog_col = "#1565C0"
+        else:
+            manq = s.get("manquantes", 0)
+            self.lbl_statut.config(
+                text=f"✗ Il manque {manq:.0f}h pour ouvrir les droits (min 507h)",
+                fg="#C62828")
+            if 338 <= heures < 507:
+                prog_txt = "Clause de rattrapage possible si ≥ 5 ans d'ancienneté"
+                prog_col = "#E65100"
+            else:
+                prog_txt = f"{heures:.0f}h / 507h — {507-heures:.0f}h restantes"
+                prog_col = "#C62828"
+        self.lbl_progression.config(text=prog_txt, fg=prog_col)
+        self._maj_lbl_anniversaire(heures=heures)
+
+        emps = s.get("employeurs", [])
+        self.lbl_employeurs.config(
+            text=(f"{len(emps)} employeur(s) : {', '.join(emps)}" if emps
+                  else "Aucun employeur trouvé sur la période")
+        )
+
+        # Alerte seuil de rentabilité (14 400 € brut réel + prévisionnel)
+        if s_prev > SEUIL_SALAIRE_RENTABLE:
+            depassement = s_prev - SEUIL_SALAIRE_RENTABLE
+            self.lbl_alerte_salaire.config(
+                text=f"⚠ Vous dépassez 14 400 € brut sur la période "
+                     f"(+{depassement:.0f} €, réel + prévisionnel) : au-delà de ce "
+                     "montant, il est conseillé de ne plus déclarer en intermittent.")
+        else:
+            self.lbl_alerte_salaire.config(text="")
+
+    def _afficher_chiffres(self):
+        s  = self._stats
+        sp = self._stats_prev or s
+        h_reel = s.get("total_heures", 0)
+        h_prev = sp.get("total_heures", h_reel)
+        sal_reel = s.get("total_salaire", 0)
+        sal_prev = sp.get("total_salaire", sal_reel)
+        manquantes = s.get("manquantes", 0)
+        manq_prev  = sp.get("manquantes", manquantes)
+
+        def _avec_prev(reel_txt: str, reel_val, prev_val, prev_txt: str) -> str:
+            """Append forecast value (⏳) when it differs from actual."""
+            if abs(float(prev_val) - float(reel_val)) < 0.01:
+                return reel_txt
+            return f"{reel_txt}  ⏳ {prev_txt}"
+
+        mises_a_jour = {
+            "heures":     _avec_prev(f"{h_reel:.1f} h", h_reel, h_prev,
+                                     f"{h_prev:.1f} h"),
+            "manquantes": _avec_prev(
+                f"{manquantes:.0f} h" if manquantes > 0 else "0 h  ✓",
+                manquantes, manq_prev,
+                f"{manq_prev:.0f} h" if manq_prev > 0 else "0 h ✓"),
+            "salaire":    _avec_prev(f"{sal_reel:.0f} €", sal_reel, sal_prev,
+                                     f"{sal_prev:.0f} €"),
+            "sjr":        _avec_prev(f"{s.get('sjr', 0):.2f} €/j",
+                                     s.get("sjr", 0), sp.get("sjr", s.get("sjr", 0)),
+                                     f"{sp.get('sjr', 0):.2f}"),
+            "aj":         _avec_prev(f"~{s.get('aj_estime', 0):.2f} €/j",
+                                     s.get("aj_estime", 0),
+                                     sp.get("aj_estime", s.get("aj_estime", 0)),
+                                     f"~{sp.get('aj_estime', 0):.2f}"),
+            "nb_docs":    _avec_prev(str(s.get("nb_docs", 0)),
+                                     s.get("nb_docs", 0),
+                                     sp.get("nb_docs", s.get("nb_docs", 0)),
+                                     str(sp.get("nb_docs", 0))),
+        }
+        for key, val in mises_a_jour.items():
+            lbl = self._labels_chiffres.get(key)
+            if lbl:
+                lbl.config(text=val)
+                if key == "manquantes":
+                    lbl.config(fg=TH.DANGER if manquantes > 0 else TH.SUCCESS)
+
+    def _maj_resume_periode(self):
+        """Résumé texte (nb documents réels/prévisionnels) sur la période —
+        remplace l'ancien tableau détaillé, retiré pour alléger l'affichage."""
+        docs = self._stats.get("docs_periode", [])
+
+        d1 = self.var_date_debut.get().strip()
+        d2 = self.var_date_fin.get().strip()
+        prevs_periode = []
+        for p in self._prevs:
+            a, mo = p.get("annee", ""), p.get("mois", "")
+            dd_raw = p.get("date_debut", "")
+            df_raw = p.get("date_fin", dd_raw)
+            dd = f"{a}-{mo}-{dd_raw}" if (a and mo and dd_raw and len(dd_raw) == 2) else dd_raw
+            df = f"{a}-{mo}-{df_raw}" if (a and mo and df_raw and len(df_raw) == 2) else dd
+            if dd >= d1 and df <= d2:
+                prevs_periode.append(p)
+
+        self.lbl_bas.config(
+            text=f"{len(docs)} doc(s) réel(s) + {len(prevs_periode)} prévisionnel(s) "
+                 f"sur la période  |  {len(self._docs_tous)} au total"
+        )
+
+    def _ouvrir_calcul_are(self):
+        if not self._stats or not self._stats.get("nb_docs"):
+            messagebox.showwarning("Aucune donnée",
+                                   "Actualisez d'abord le suivi avant de calculer.")
+            return
+        cfg = self._cfg_getter()
+        dlg = DialogueCalculARE(self, self._stats, cfg)
+        dlg.focus_set()
+
+    def _exporter_pdf(self):
+        if not self._stats:
+            messagebox.showwarning("Aucune donnée",
+                                   "Actualisez d'abord le suivi avant d'exporter.")
+            return
+        chemin = filedialog.asksaveasfilename(
+            title="Enregistrer le bilan PDF",
+            defaultextension=".pdf",
+            filetypes=[("PDF", "*.pdf")],
+            initialfile=f"bilan_intermittent_{_date_today.today().strftime('%Y%m%d')}.pdf",
+        )
+        if not chemin:
+            return
+        try:
+            _generer_pdf_bilan(
+                chemin, self._stats,
+                self.var_date_debut.get().strip(),
+                self.var_date_fin.get().strip(),
+            )
+            messagebox.showinfo("Export réussi", f"PDF généré :\n{chemin}")
+            import os
+            os.startfile(chemin)
+        except Exception as e:
+            DialogueRapport.afficher(self, "Erreur export PDF", str(e))
+
+    def rafraichir_depuis_dossier(self, dossier: str):
+        """Appelable depuis l'extérieur après une classification."""
+        self.var_dossier.set(dossier)
+        self._docs_tous = _scanner_tous_docs(dossier)
+        self._recalculer()
+
+
+# ---------------------------------------------------------------------------
+# Dialogue saisie contrat prévisionnel
+# ---------------------------------------------------------------------------
+class DialoguePrevisionnel(tk.Toplevel):
+    """Formulaire de saisie d'un contrat prévisionnel."""
+
+    TYPES = ["AEM", "BP", "CS", "CT", "STC"]
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.title("Ajouter un contrat prévisionnel")
+        self.resizable(False, False)
+        self.contrat = None
+        self._construire()
+        self.grab_set()
+        self.focus_set()
+
+    def _construire(self):
+        pad = {"padx": 10, "pady": 4}
+
+        tk.Label(self, text="Nouveau contrat prévisionnel",
+                 font=("", 11, "bold"), fg="#7B1FA2").pack(pady=(14, 6))
+
+        frame = tk.Frame(self, padx=16)
+        frame.pack(fill=tk.X)
+
+        champs = [
+            ("Type de doc",    "var_type",       None),
+            ("Employeur",      "var_employeur",  None),
+            ("Date début",     "var_debut",      "YYYY-MM-DD"),
+            ("Date fin",       "var_fin",        "YYYY-MM-DD"),
+            ("Heures prévues", "var_heures",     "ex: 120"),
+            ("Salaire prévu",  "var_salaire",    "ex: 2500"),
+            ("Notes",          "var_notes",      "optionnel"),
+        ]
+
+        for i, (label, attr, placeholder) in enumerate(champs):
+            tk.Label(frame, text=f"{label} :", width=16,
+                     anchor="e").grid(row=i, column=0, pady=3, sticky="e")
+            if label == "Type de doc":
+                var = tk.StringVar(value="AEM")
+                setattr(self, attr, var)
+                ttk.Combobox(frame, textvariable=var, values=self.TYPES,
+                             width=18, state="readonly").grid(row=i, column=1, pady=3, sticky="w", padx=6)
+            else:
+                var = tk.StringVar()
+                setattr(self, attr, var)
+                e = tk.Entry(frame, textvariable=var, width=22)
+                e.grid(row=i, column=1, pady=3, sticky="w", padx=6)
+                if placeholder:
+                    e.insert(0, placeholder)
+                    e.config(fg="#AAA")
+                    e.bind("<FocusIn>",
+                           lambda ev, en=e, ph=placeholder: self._clear_placeholder(ev, en, ph))
+                    e.bind("<FocusOut>",
+                           lambda ev, en=e, ph=placeholder, v=var: self._restore_placeholder(ev, en, ph, v))
+
+        frame_btn = tk.Frame(self, pady=14)
+        frame_btn.pack()
+        tk.Button(frame_btn, text="Annuler",
+                  command=self.destroy,
+                  padx=10, pady=5).pack(side=tk.LEFT, padx=6)
+        tk.Button(frame_btn, text="Enregistrer",
+                  command=self._valider,
+                  bg="#7B1FA2", fg="white",
+                  padx=10, pady=5).pack(side=tk.LEFT, padx=6)
+
+    def _clear_placeholder(self, event, entry, placeholder):
+        if entry.get() == placeholder:
+            entry.delete(0, tk.END)
+            entry.config(fg="black")
+
+    def _restore_placeholder(self, event, entry, placeholder, var):
+        if not entry.get():
+            entry.insert(0, placeholder)
+            entry.config(fg="#AAA")
+
+    def _valider(self):
+        def _val(attr, placeholder=""):
+            v = getattr(self, attr).get().strip()
+            return "" if v == placeholder else v
+
+        employeur = _val("var_employeur")
+        date_debut = _val("var_debut", "YYYY-MM-DD")
+        if not employeur or not date_debut:
+            messagebox.showwarning("Champ manquant",
+                                   "Employeur et date de début sont obligatoires.",
+                                   parent=self)
+            return
+
+        date_fin = _val("var_fin", "YYYY-MM-DD") or date_debut
+        self.contrat = {
+            "type":       self.var_type.get(),
+            "employeur":  employeur,
+            "date_debut": date_debut,
+            "date_fin":   date_fin,
+            "heures":     _val("var_heures", "ex: 120"),
+            "salaire":    _val("var_salaire", "ex: 2500"),
+            "notes":      _val("var_notes", "optionnel"),
+        }
+        self.destroy()
+
+
+# ---------------------------------------------------------------------------
+# Dialogue Calcul ARE + Congés Spectacle
+# ---------------------------------------------------------------------------
+class DialogueCalculARE(tk.Toplevel):
+    """
+    Estimation ARE et Congés Spectacle — formule officielle France Travail 2025.
+    Source : Guide pratique intermittents du spectacle (France Travail).
+    """
+
+    AJ_MIN      = 31.96   # Base de calcul AJ minimale (€) — juillet 2023
+    PLAFOND_AJ  = 174.80  # Plafond absolu AJ brute (€/j)
+    DUREE_JOURS = 243     # Durée maximale indemnisation (8 mois)
+    CARENCE     = 7       # Jours de carence fixes
+    SMIC_MENSUEL = 1801.80  # SMIC mensuel brut 2025 (€)
+    CONGES_PCT  = 0.10    # Estimation congés spectacle (10% brut)
+
+    # Paramètres par annexe : (coeff_SR1, seuil_SR, coeff_SR2,
+    #                          coeff_NHT1, seuil_NHT, coeff_NHT2,
+    #                          coeff_C, plancher)
+    ANNEXE_PARAMS = {
+        "8":  (0.42, 14400, 0.05,  0.26, 720, 0.08,  0.40, 38.00),
+        "10": (0.36, 13700, 0.05,  0.26, 690, 0.08,  0.70, 44.00),
+    }
+
+    def __init__(self, parent, stats: dict, cfg: dict):
+        super().__init__(parent)
+        self.title("Estimation ARE & Congés Spectacle")
+        self.geometry("680x720")
+        self.minsize(600, 640)
+        self.resizable(True, True)
+        self._stats = stats
+        self._cfg   = cfg
+        self._construire()
+        self._calculer()
+        # Centrer
+        self.update_idletasks()
+        w, h = self.winfo_width(), self.winfo_height()
+        x = (self.winfo_screenwidth()  - w) // 2
+        y = (self.winfo_screenheight() - h) // 2
+        self.geometry(f"+{x}+{y}")
+
+    # ── Construction ─────────────────────────────────────────────────────────
+
+    def _construire(self):
+        # En-tête
+        hdr = tk.Frame(self, bg="#E65100")
+        hdr.pack(fill=tk.X)
+        tk.Label(hdr, text="Estimation ARE & Congés Spectacle",
+                 bg="#E65100", fg="white",
+                 font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
+        annexe = self._cfg.get("annexe", "?")
+        tk.Label(hdr, text=f"Annexe {annexe} — taux France Travail 2025",
+                 bg="#E65100", fg="#FFE0CC",
+                 font=("", 9)).pack(side=tk.RIGHT, padx=14)
+
+        # Zone principale scrollable
+        frame_scroll = tk.Frame(self)
+        frame_scroll.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
+
+        scroll = tk.Scrollbar(frame_scroll)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self._canvas = tk.Canvas(frame_scroll, yscrollcommand=scroll.set,
+                                  highlightthickness=0)
+        self._canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scroll.config(command=self._canvas.yview)
+
+        self._frame_inner = tk.Frame(self._canvas)
+        self._canvas_window = self._canvas.create_window(
+            (0, 0), window=self._frame_inner, anchor="nw")
+
+        self._frame_inner.bind("<Configure>",
+            lambda e: self._canvas.configure(
+                scrollregion=self._canvas.bbox("all")))
+        self._canvas.bind("<Configure>",
+            lambda e: self._canvas.itemconfig(
+                self._canvas_window, width=e.width))
+        self._canvas.bind_all("<MouseWheel>",
+            lambda e: self._canvas.yview_scroll(int(-1*(e.delta/120)), "units"))
+
+        # Pied
+        frame_bas = tk.Frame(self, relief=tk.RIDGE, bd=1, pady=6)
+        frame_bas.pack(fill=tk.X, padx=0)
+        tk.Label(frame_bas,
+                 text="⚠  Ces estimations sont indicatives. Seul France Travail peut calculer vos droits exacts.\n"
+                      "Taux 2025 — peuvent évoluer. Vérifiez sur www.francetravail.fr",
+                 font=("", 8), fg="#B71C1C", justify=tk.CENTER).pack()
+        tk.Button(frame_bas, text="Fermer", command=self.destroy,
+                  padx=14, pady=4).pack(pady=4)
+
+    def _section(self, titre: str, couleur: str) -> tk.Frame:
+        """Crée une section titrée dans le frame scrollable."""
+        lbl_titre = tk.Label(self._frame_inner, text=titre,
+                              font=("", 10, "bold"), fg="white",
+                              bg=couleur, anchor="w", padx=8, pady=4)
+        lbl_titre.pack(fill=tk.X, pady=(12, 0))
+        frame = tk.Frame(self._frame_inner, relief=tk.GROOVE, bd=1,
+                          padx=10, pady=8)
+        frame.pack(fill=tk.X)
+        return frame
+
+    def _ligne(self, parent, label: str, valeur: str,
+               couleur_val="#1565C0", gras_val=False, note: str = ""):
+        """Ajoute une ligne label / valeur dans une section."""
+        row = tk.Frame(parent)
+        row.pack(fill=tk.X, pady=2)
+        tk.Label(row, text=label, width=32, anchor="w",
+                 font=("", 9)).pack(side=tk.LEFT)
+        tk.Label(row, text=valeur, anchor="w",
+                 font=("", 9, "bold") if gras_val else ("", 9),
+                 fg=couleur_val).pack(side=tk.LEFT)
+        if note:
+            tk.Label(row, text=f"  ({note})", font=("", 8),
+                     fg="#888").pack(side=tk.LEFT)
+
+    def _separateur(self, parent):
+        tk.Frame(parent, height=1, bg="#DDDDDD").pack(fill=tk.X, pady=4)
+
+    # ── Helpers calcul ───────────────────────────────────────────────────────
+
+    @staticmethod
+    def _calc_aj_brute(nht: float, sr: float, annexe: str,
+                       params: tuple, aj_min: float, plafond: float) -> tuple:
+        """Calcule l'AJ brute selon la formule officielle A+B+C."""
+        a1, seuil_sr, a2, b1, seuil_nht, b2, coeff_c, plancher = params
+        partie_a = aj_min * (a1 * min(sr, seuil_sr) + a2 * max(0.0, sr - seuil_sr)) / 5000
+        partie_b = aj_min * (b1 * min(nht, seuil_nht) + b2 * max(0.0, nht - seuil_nht)) / 507
+        partie_c = aj_min * coeff_c
+        aj = partie_a + partie_b + partie_c
+        aj = max(plancher, min(plafond, aj))
+        return aj, partie_a, partie_b, partie_c
+
+    @staticmethod
+    def _calc_aj_nette(aj_brute: float, aj_min: float) -> tuple:
+        """Calcule l'AJ nette avec les déductions par paliers."""
+        if aj_brute < aj_min:
+            return aj_brute, 0.0, 0.0, 0.0
+        # Retraite complémentaire : 3% de l'AJ brute (tous cas ≥ AJ min)
+        retraite = aj_brute * 0.03
+        if aj_brute <= 60.0:
+            return aj_brute - retraite, retraite, 0.0, 0.0
+        # CSG 6,2% + CRDS 0,5% (assiette = 98,25% de l'AJ brute)
+        csg  = aj_brute * 0.9825 * 0.062
+        crds = aj_brute * 0.9825 * 0.005
+        return aj_brute - retraite - csg - crds, retraite, csg, crds
+
+    # ── Calcul ───────────────────────────────────────────────────────────────
+
+    def _calculer(self):
+        s         = self._stats
+        total_h   = s.get("total_heures",  0.0)
+        total_sal = s.get("total_salaire", 0.0)
+        sjr       = s.get("sjr",           0.0)
+        droits    = s.get("droits_ouverts", False)
+        nb_jours  = s.get("nb_jours",      365)
+        annexe    = self._cfg.get("annexe", "")
+
+        # Déterminer quelle(s) annexe(s) calculer
+        annexes_a_calculer = []
+        if annexe in ("8", "10"):
+            annexes_a_calculer = [annexe]
+        elif annexe == "8+10":
+            annexes_a_calculer = ["8", "10"]
+        else:
+            annexes_a_calculer = ["8"]  # défaut
+
+        # ── Section 1 : Éligibilité ──────────────────────────────────────
+        f1 = self._section("1 — Éligibilité", "#37474F")
+        self._ligne(f1, "Heures travaillées sur la période",
+                    f"{total_h:.0f} h",
+                    couleur_val="#2E7D32" if total_h >= 507 else "#C62828", gras_val=True)
+        self._ligne(f1, "Seuil minimum requis", "507 heures")
+        if 338 <= total_h < 507:
+            self._ligne(f1, "⚠ Clause de rattrapage possible",
+                        "338-506h + 5 ans d'ancienneté → +6 mois",
+                        couleur_val="#E65100")
+        self._ligne(f1, "Statut",
+                    "✓ Droits ouverts" if droits else "✗ Droits non ouverts — 507h non atteintes",
+                    couleur_val="#2E7D32" if droits else "#C62828", gras_val=True)
+        labels_annexe = {"8": "Annexe 8 (Technicien)", "10": "Annexe 10 (Artiste)",
+                         "8+10": "Annexes 8 & 10"}
+        self._ligne(f1, "Annexe", labels_annexe.get(annexe, "non définie"),
+                    couleur_val="#1565C0")
+        tk.Label(f1,
+                 text="Date anniversaire = 365 jours après la fin de votre dernier contrat (FCT).",
+                 font=("", 8), fg="#666").pack(anchor="w", pady=(4, 0))
+
+        # ── Section 2 : SJR ─────────────────────────────────────────────
+        f2 = self._section("2 — Salaire Journalier de Référence (SJR)", "#1565C0")
+        self._ligne(f2, "Total salaire brut de la période", f"{total_sal:.2f} €")
+        self._ligne(f2, "Jours calendaires de la période",  f"{nb_jours} jours")
+        self._ligne(f2, "SJR = salaire ÷ jours calendaires",
+                    f"{sjr:.2f} €/jour", gras_val=True)
+        tk.Label(f2,
+                 text="Le SJR sert à calculer la franchise salaires.",
+                 font=("", 8), fg="#555").pack(anchor="w")
+
+        # ── Sections AJR par annexe ──────────────────────────────────────
+        # Mémoriser pour le récap
+        resultats_annexe = {}
+        for ann in annexes_a_calculer:
+            params = self.ANNEXE_PARAMS[ann]
+            plancher = params[7]
+            label_ann = {"8": "Annexe 8 — Technicien", "10": "Annexe 10 — Artiste"}[ann]
+            couleur_ann = "#E65100" if ann == "8" else "#6A1B9A"
+
+            f3 = self._section(f"3 — AJR {label_ann}", couleur_ann)
+
+            aj_brute, pa, pb, pc = self._calc_aj_brute(
+                total_h, total_sal, ann, params, self.AJ_MIN, self.PLAFOND_AJ)
+            aj_nette, retraite, csg, crds = self._calc_aj_nette(aj_brute, self.AJ_MIN)
+            mensuel_brut = aj_brute * 30.4
+            mensuel_net  = aj_nette * 30.4
+
+            a1, seuil_sr, a2, b1, seuil_nht, b2, coeff_c, _ = params
+            self._ligne(f3, f"AJ minimale (base de calcul)", f"{self.AJ_MIN:.2f} €")
+            self._separateur(f3)
+            self._ligne(f3,
+                f"Partie A  [{a1*100:.0f}% × min(SR,{seuil_sr}€) + {a2*100:.0f}% × excédent] / 5000",
+                f"{pa:.4f} €/jour", couleur_val="#555")
+            self._ligne(f3,
+                f"Partie B  [{b1*100:.0f}% × min(NHT,{seuil_nht}h) + {b2*100:.0f}% × excédent] / 507",
+                f"{pb:.4f} €/jour", couleur_val="#555")
+            self._ligne(f3,
+                f"Partie C  {self.AJ_MIN:.2f} × {coeff_c:.2f}",
+                f"{pc:.4f} €/jour", couleur_val="#555")
+            self._separateur(f3)
+
+            aj_mode = ""
+            if aj_brute >= self.PLAFOND_AJ:
+                aj_mode = f"plafonnée à {self.PLAFOND_AJ}€"
+            elif aj_brute <= plancher:
+                aj_mode = f"plancher {plancher}€ appliqué"
+            self._ligne(f3, "AJR brute (A+B+C, entre plancher et plafond)",
+                        f"{aj_brute:.2f} €/jour", gras_val=True,
+                        couleur_val=couleur_ann, note=aj_mode)
+            self._separateur(f3)
+
+            # Déductions AJ nette
+            if aj_brute < self.AJ_MIN:
+                self._ligne(f3, "Déductions (AJ < AJ min)", "aucune", couleur_val="#555")
+            elif aj_brute <= 60.0:
+                self._ligne(f3, "Retraite complémentaire (3%)",
+                            f"- {retraite:.2f} €/jour", couleur_val="#888")
+                self._ligne(f3, "CSG/CRDS (AJ ≤ 60€)", "non applicable", couleur_val="#888")
+            else:
+                self._ligne(f3, "Retraite complémentaire (3%)",
+                            f"- {retraite:.2f} €/jour", couleur_val="#888")
+                self._ligne(f3, "CSG 6,2% + CRDS 0,5% (× 98,25%)",
+                            f"- {csg+crds:.2f} €/jour", couleur_val="#888")
+            self._ligne(f3, "AJR nette estimée",
+                        f"{aj_nette:.2f} €/jour", gras_val=True,
+                        couleur_val="#2E7D32")
+            self._separateur(f3)
+            self._ligne(f3, "Mensuel brut estimé (× 30,4 j)",
+                        f"{mensuel_brut:.0f} €/mois")
+            self._ligne(f3, "Mensuel net estimé",
+                        f"{mensuel_net:.0f} €/mois", gras_val=True,
+                        couleur_val="#2E7D32")
+            resultats_annexe[ann] = {
+                "aj_brute": aj_brute, "aj_nette": aj_nette,
+                "mensuel_brut": mensuel_brut, "mensuel_net": mensuel_net,
+                "plancher": plancher,
+            }
+
+        # Pour le récap, prendre la première annexe calculée
+        res = resultats_annexe[annexes_a_calculer[0]]
+        aj_brute  = res["aj_brute"]
+        aj_nette  = res["aj_nette"]
+        mensuel_brut = res["mensuel_brut"]
+        mensuel_net  = res["mensuel_net"]
+
+        # ── Section 4 : Durée & Franchise ───────────────────────────────
+        f4 = self._section("4 — Durée d'indemnisation & Franchises", "#6A1B9A")
+
+        # Franchise congés payés : (jours travaillés × 2,5) / 24, plafonnée 30j
+        nb_jours_contrats = (total_h / 8.0) if total_h else 0  # approximation
+        franchise_cp = min(30, (nb_jours_contrats * 2.5) / 24) if nb_jours_contrats else 0
+        franchise_cp = round(franchise_cp)
+
+        # Franchise salaires : max(0, total_sal/SJR - 27) × 3, plafonnée 75j
+        smic_j = self.SMIC_MENSUEL / 30.5
+        if sjr > 0:
+            franchise_sal = max(0.0, (total_sal / sjr) - 27) * 3
+        else:
+            franchise_sal = 0.0
+        franchise_sal = min(75, round(franchise_sal))
+
+        total_attente = self.CARENCE + franchise_cp + franchise_sal
+        duree_nette   = max(0, self.DUREE_JOURS - total_attente)
+        total_are_brut = aj_brute * self.DUREE_JOURS
+        total_are_net  = aj_nette * self.DUREE_JOURS
+
+        self._ligne(f4, "Durée maximale d'indemnisation",
+                    f"{self.DUREE_JOURS} jours (8 mois)")
+        self._separateur(f4)
+        self._ligne(f4, "Délai de carence fixe",
+                    f"{self.CARENCE} jours")
+        self._ligne(f4, "Franchise congés payés  (j_trav × 2,5 / 24, max 30j)",
+                    f"{franchise_cp} jours",
+                    note=f"≈ {nb_jours_contrats:.0f} jours de contrats estimés")
+        self._ligne(f4, "Franchise salaires  (hors SMIC 27j, × 3, max 75j)",
+                    f"{franchise_sal} jours")
+        self._separateur(f4)
+        self._ligne(f4, "Délai total avant 1er versement",
+                    f"{total_attente} jours", gras_val=True,
+                    couleur_val="#6A1B9A")
+        self._ligne(f4, "Durée indemnisable nette estimée",
+                    f"{duree_nette} jours (~{duree_nette//30} mois)")
+        self._separateur(f4)
+        self._ligne(f4, "Total ARE brut sur 243 jours",
+                    f"{total_are_brut:.0f} €", gras_val=True)
+        self._ligne(f4, "Total ARE net sur 243 jours",
+                    f"{total_are_net:.0f} €", gras_val=True,
+                    couleur_val="#2E7D32")
+
+        # ── Section 5 : Congés Spectacle ────────────────────────────────
+        f5 = self._section("5 — Congés Spectacle (Audiens / CCS)", "#2E7D32")
+
+        conges_estim = total_sal * self.CONGES_PCT
+
+        self._ligne(f5, "Total salaire brut de la période", f"{total_sal:.2f} €")
+        self._ligne(f5, "Estimation (10% du brut — cotisation employeurs)",
+                    f"≈ {conges_estim:.2f} €", gras_val=True,
+                    couleur_val="#2E7D32")
+        tk.Label(f5,
+                 text=("Le montant exact dépend des déclarations de chaque employeur à la CCS.\n"
+                       "Vérifiez votre solde réel sur : espacepersonnel.audiens.org"),
+                 font=("", 8), fg="#555", justify=tk.LEFT, wraplength=580
+                 ).pack(anchor="w", pady=(4, 0))
+
+        # ── Section 6 : Récapitulatif ────────────────────────────────────
+        f6 = self._section("6 — Récapitulatif", "#1A237E")
+
+        recap = [
+            ("AJR brute",          f"{aj_brute:.2f} €/jour"),
+            ("AJR nette",          f"{aj_nette:.2f} €/jour"),
+            ("Mensuel net ARE",    f"{mensuel_net:.0f} €/mois"),
+            ("Total ARE net",      f"{total_are_net:.0f} € sur {self.DUREE_JOURS}j"),
+            ("Congés Spectacle",   f"≈ {conges_estim:.2f} €"),
+            ("Délai avant paiement", f"{total_attente} jours"),
+        ]
+        for label, val in recap:
+            row = tk.Frame(f6, pady=2)
+            row.pack(fill=tk.X)
+            tk.Label(row, text=label, width=28, anchor="w",
+                     font=("", 10)).pack(side=tk.LEFT)
+            tk.Label(row, text=val, font=("", 11, "bold"),
+                     fg="#1A237E").pack(side=tk.LEFT)
+
+        # Barre visuelle AJR brute vs nette
+        tk.Frame(f6, height=1, bg="#DDDDDD").pack(fill=tk.X, pady=6)
+        tk.Label(f6, text="AJR journalière estimée :",
+                 font=("", 9, "bold")).pack(anchor="w")
+
+        canvas_recap = tk.Canvas(f6, height=50, highlightthickness=0, bg="white")
+        canvas_recap.pack(fill=tk.X, pady=4)
+        canvas_recap.update_idletasks()
+        W = canvas_recap.winfo_width() or 560
+
+        max_val  = max(aj_brute, 1)
+        w_brut   = int((W - 8) * min(1.0, aj_brute / self.PLAFOND_AJ))
+        w_net    = int((W - 8) * min(1.0, aj_nette  / self.PLAFOND_AJ))
+
+        canvas_recap.create_rectangle(4, 6, 4+w_brut, 24,
+                                       fill="#90CAF9", outline="")
+        canvas_recap.create_text(4+w_brut+4, 15,
+                                  text=f"{aj_brute:.2f}€/j brut",
+                                  anchor="w", font=("", 8), fill="#555")
+        canvas_recap.create_rectangle(4, 28, 4+w_net, 46,
+                                       fill="#2E7D32", outline="")
+        canvas_recap.create_text(4+w_net+4, 37,
+                                  text=f"{aj_nette:.2f}€/j net",
+                                  anchor="w", font=("", 8, "bold"),
+                                  fill="#2E7D32")

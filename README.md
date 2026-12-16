@@ -267,7 +267,7 @@ dernier installeur depuis la page des [releases GitHub](https://github.com/ethil
 | Fichier | Rôle |
 |---|---|
 | `main.py` | point d'entrée |
-| `ui.py` | interface Tkinter (8 onglets) |
+| `ui/` | interface Tkinter, un module par onglet (`onglet_*.py`) + `commun.py`, `dialogues.py`, `fenetre_principale.py` |
 | `extractor.py` | extraction texte PDF (PyMuPDF) |
 | `analyzer.py` | analyse IA (Claude par défaut ; OpenAI / Gemini / Mistral en option) |
 | `classifier.py` | renommage + copie vers l'arborescence |
