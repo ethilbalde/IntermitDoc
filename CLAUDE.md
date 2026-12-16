@@ -22,7 +22,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (33 tests, 0 dépendance tkinter/API)
+- `tests/` — suite pytest (55 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (ui.py)
 
@@ -112,6 +112,7 @@ D:\document pro\intermitent\
 
 ## Dépendances
 
+- `config.py` ne doit JAMAIS importer tkinter au niveau module (import local dans les fonctions de dialogue) — sinon les tests plantent à la collecte hors Windows
 - `Path.rename()` sur Windows lève `FileExistsError` si la destination existe (contrairement à Linux)
 - `rglob("[AEM]*.pdf")` traite `[AEM]` comme une classe de caractères — utiliser `os.walk()` avec comparaison exacte
 - `traites.json` stocke le SHA-256 du fichier SOURCE (avant injection metadata) — les fichiers classifiés ont un hash différent, c'est normal
