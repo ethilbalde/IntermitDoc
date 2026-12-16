@@ -17,12 +17,12 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `ui.py` — interface Tkinter (8 onglets — voir section Onglets)
 - `classifier.py` — construction des noms de fichiers et copie vers la destination
 - `extractor.py` — extraction texte PDF via PyMuPDF (fitz)
-- `analyzer.py` — analyse IA via Claude API (claude-sonnet-4-6) + providers alternatifs (OpenAI, Gemini, Mistral)
+- `analyzer.py` — analyse IA via Claude API (modèle centralisé dans `config.MODELE_CLAUDE_DEFAUT`, actuellement claude-sonnet-5-5) + providers alternatifs (OpenAI, Gemini, Mistral)
 - `config.py` — configuration, logging rotatif, traites.json, employeurs.json
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (55 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (69 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (ui.py)
 

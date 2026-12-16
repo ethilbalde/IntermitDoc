@@ -9,12 +9,35 @@ import urllib.request
 import urllib.error
 from anthropic import Anthropic
 
+from config import modele_claude
+
 _client_cache: dict[str, Anthropic] = {}
 
 def _get_client(api_key: str) -> Anthropic:
     if api_key not in _client_cache:
         _client_cache[api_key] = Anthropic(api_key=api_key)
     return _client_cache[api_key]
+
+
+def _options_claude(modele: str) -> dict:
+    """
+    Extra request options. Claude 5.x models think by default; a short
+    extraction task does not need it, so low effort keeps it fast and cheap.
+    Older models (Haiku 4.5) reject effort, hence the version check.
+    """
+    m = re.match(r"claude-[a-z]+-(\d+)", modele)
+    if not m or int(m.group(1)) < 5:
+        return {}
+    # extra_body: works whatever the installed SDK version
+    return {"extra_body": {"output_config": {"effort": "low"}}}
+
+
+def _texte_reponse(message) -> str:
+    """Text of the reply; content[0] can be a thinking block on Claude 5.x."""
+    for bloc in message.content:
+        if getattr(bloc, "type", "") == "text":
+            return bloc.text.strip()
+    raise ValueError(f"Reponse sans texte (stop_reason={message.stop_reason})")
 
 PROMPT_SYSTEME = """Tu es un assistant specialise dans la classification de documents administratifs francais pour les intermittents du spectacle.
 
@@ -285,17 +308,18 @@ def analyser_document(texte: str, config: dict, employeurs: list | None = None) 
 
     try:
         client = _get_client(api_key)
-        modele = config.get("modele_claude", "claude-sonnet-4-6")
+        modele = modele_claude(config)
 
         message = client.messages.create(
             model=modele,
-            max_tokens=512,
+            max_tokens=2048,
             system=PROMPT_SYSTEME,
             messages=[{"role": "user",
-                       "content": f"Analyse ce document et reponds uniquement en JSON :\n\n{texte_tronque}"}]
+                       "content": f"Analyse ce document et reponds uniquement en JSON :\n\n{texte_tronque}"}],
+            **_options_claude(modele),
         )
 
-        resultat = _parser_reponse(message.content[0].text.strip())
+        resultat = _parser_reponse(_texte_reponse(message))
 
         if type_force and resultat["type"] != type_force:
             resultat["type"]  = type_force
@@ -329,17 +353,18 @@ def analyser_details_aem(texte: str, config: dict) -> dict:
     if api_key:
         try:
             client = _get_client(api_key)
-            modele = config.get("modele_claude", "claude-sonnet-4-6")
+            modele = modele_claude(config)
 
             message = client.messages.create(
                 model=modele,
-                max_tokens=256,
+                max_tokens=1024,
                 system=PROMPT_DETAILS_AEM,
                 messages=[{"role": "user",
-                           "content": f"Extrais les heures et le salaire brut de ce document AEM :\n\n{texte_tronque}"}]
+                           "content": f"Extrais les heures et le salaire brut de ce document AEM :\n\n{texte_tronque}"}],
+                **_options_claude(modele),
             )
 
-            contenu = message.content[0].text.strip()
+            contenu = _texte_reponse(message)
             match   = re.search(r'\{.*\}', contenu, re.DOTALL)
             if match:
                 data         = json.loads(match.group(0))
@@ -489,6 +514,73 @@ def _appel_http(url: str, headers: dict, body: dict) -> str:
         return resp.read().decode("utf-8")
 
 
+def _get_json(url: str, headers: dict | None = None) -> dict:
+    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+# Non-chat OpenAI models returned by /v1/models
+_OPENAI_EXCLUS = ("embedding", "tts", "whisper", "dall-e", "audio", "realtime",
+                  "image", "moderation", "transcribe", "search", "instruct", "codex")
+
+
+def _modeles_claude(api_key: str) -> list[str]:
+    # API returns newest first: keep that order
+    return [m.id for m in _get_client(api_key).models.list(limit=100)]
+
+
+def _modeles_openai(api_key: str) -> list[str]:
+    data = _get_json("https://api.openai.com/v1/models",
+                     {"Authorization": f"Bearer {api_key}"})
+    ids = [m["id"] for m in data.get("data", [])]
+    garder = [i for i in ids
+              if i.startswith(("gpt-", "o1", "o3", "o4", "o5"))
+              and not any(x in i for x in _OPENAI_EXCLUS)]
+    return sorted(garder, reverse=True)
+
+
+def _modeles_gemini(api_key: str) -> list[str]:
+    data = _get_json(
+        f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}&pageSize=1000")
+    ids = [m["name"].removeprefix("models/") for m in data.get("models", [])
+           if "generateContent" in m.get("supportedGenerationMethods", [])]
+    return sorted(ids, reverse=True)
+
+
+def _modeles_mistral(api_key: str) -> list[str]:
+    data = _get_json("https://api.mistral.ai/v1/models",
+                     {"Authorization": f"Bearer {api_key}"})
+    ids = {m["id"] for m in data.get("data", [])
+           if m.get("capabilities", {}).get("completion_chat")}
+    return sorted(ids)
+
+
+_LISTEURS = {
+    "claude":  _modeles_claude,
+    "openai":  _modeles_openai,
+    "gemini":  _modeles_gemini,
+    "mistral": _modeles_mistral,
+}
+
+
+def lister_modeles(provider_id: str, api_key: str) -> list[str]:
+    """
+    Modeles disponibles pour cette cle, interroges en direct chez le fournisseur.
+    Leve une exception (message lisible) en cas d'echec.
+    """
+    listeur = _LISTEURS.get(provider_id)
+    if listeur is None:
+        raise ValueError("Fournisseur inconnu")
+    if not api_key.strip():
+        raise ValueError("Cle API manquante")
+    try:
+        return listeur(api_key.strip())
+    except AttributeError as e:
+        # Old anthropic SDK without the Models API
+        raise RuntimeError("Paquet 'anthropic' trop ancien : pip install -U anthropic") from e
+
+
 def _analyser_openai(texte: str, api_key: str, modele: str = "gpt-4o-mini") -> dict:
     """Appel OpenAI Chat Completions."""
     try:
@@ -564,11 +656,12 @@ def tester_connexion_ia(provider_id: str, api_key: str, config: dict | None = No
     texte_test = "Bulletin de paie Mars 2024 Productions XYZ net a payer 1500 EUR"
     try:
         if provider_id == "claude":
-            modele = (config or {}).get("modele_claude", "claude-haiku-4-5-20251001")
+            modele = modele_claude(config)
             client = _get_client(api_key)
             client.messages.create(
-                model=modele, max_tokens=10,
-                messages=[{"role": "user", "content": "ping"}]
+                model=modele, max_tokens=64,
+                messages=[{"role": "user", "content": "ping"}],
+                **_options_claude(modele),
             )
         elif provider_id == "openai":
             _analyser_openai(texte_test, api_key)

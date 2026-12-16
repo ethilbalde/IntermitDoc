@@ -57,11 +57,28 @@ def _init_logger() -> _logging.Logger:
 
 logger = _init_logger()
 
+# Single source of truth for Claude model ids
+MODELE_CLAUDE_DEFAUT = "claude-sonnet-5-5"
+
+# Ids written by older versions into config.json; migrated on load
+MODELES_CLAUDE_OBSOLETES = {
+    "claude-sonnet-4-6",
+    "claude-sonnet-4-5",
+    "claude-haiku-4-5",
+    "claude-haiku-4-5-20251001",
+}
+
+# url_cle: page where the user creates an API key (a lost key cannot be
+# recovered, only replaced by a new one)
 IA_PROVIDERS = {
-    "claude":  {"nom": "Claude (Anthropic)", "modele": "claude-sonnet-4-6"},
-    "openai":  {"nom": "GPT-4o (OpenAI)",    "modele": "gpt-4o-mini"},
-    "gemini":  {"nom": "Gemini (Google)",     "modele": "gemini-1.5-flash"},
-    "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest"},
+    "claude":  {"nom": "Claude (Anthropic)", "modele": MODELE_CLAUDE_DEFAUT,
+                "url_cle": "https://platform.claude.com/settings/keys"},
+    "openai":  {"nom": "GPT-4o (OpenAI)",    "modele": "gpt-4o-mini",
+                "url_cle": "https://platform.openai.com/api-keys"},
+    "gemini":  {"nom": "Gemini (Google)",     "modele": "gemini-1.5-flash",
+                "url_cle": "https://aistudio.google.com/app/apikey"},
+    "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest",
+                "url_cle": "https://console.mistral.ai/api-keys"},
 }
 
 DEFAULT_CONFIG = {
@@ -70,7 +87,7 @@ DEFAULT_CONFIG = {
     "dossier_base": "",
     "langue_ocr": "fra+eng",
     "seuil_confiance": 0.7,
-    "modele_claude": "claude-sonnet-4-6",
+    "modele_claude": MODELE_CLAUDE_DEFAUT,
     "date_anniversaire": "",   # JJ/MM de la date anniversaire intermittent
     "annexe": "",              # "8", "10", ou "8+10"
     "taux_abattement_net": 23.0,  # % estimatif brut -> net (onglet Revenus) — charges
@@ -133,7 +150,27 @@ def charger_config() -> dict:
     if config.get("api_key"):
         config["ia_providers"]["claude"]["api_key"] = config["api_key"]
 
+    _migrer_modeles_claude(config)
     return config
+
+
+def _migrer_modeles_claude(config: dict) -> None:
+    """Remplace les identifiants de modeles Claude obsoletes par le modele courant."""
+    if config.get("modele_claude") in MODELES_CLAUDE_OBSOLETES:
+        config["modele_claude"] = MODELE_CLAUDE_DEFAUT
+    claude_cfg = config.get("ia_providers", {}).get("claude", {})
+    if claude_cfg.get("modele") in MODELES_CLAUDE_OBSOLETES:
+        claude_cfg["modele"] = MODELE_CLAUDE_DEFAUT
+
+
+def modele_claude(config: dict | None) -> str:
+    """
+    Modele Claude a utiliser. Le champ modifiable dans la fenetre IA
+    (ia_providers.claude.modele) prime sur l'ancienne cle modele_claude.
+    """
+    config = config or {}
+    choisi = config.get("ia_providers", {}).get("claude", {}).get("modele", "").strip()
+    return choisi or config.get("modele_claude") or MODELE_CLAUDE_DEFAUT
 
 
 def sauvegarder_config(config: dict) -> None:
