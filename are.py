@@ -2,21 +2,21 @@
 """
 ARE estimation for intermittents (annexes 8 and 10) — pure functions, no tkinter.
 
-Values checked on 2026-12-16 against the France Travail intermittents guide
+Values checked on 2026-12-16 (SMIC and AE rates re-checked on 2026-12-17) against the France Travail intermittents guide
 (September 2026) and service-public / info.gouv pages. They are estimates:
 only France Travail computes the real rights.
 """
 import math
 
-VALEURS_AU = "décembre 2026"
+VALEURS_AU = "janvier 2027"
 
 AJ_MIN = 31.96            # Since 2023-07-01; not revalued on 2026-07-01
 PLAFOND_AJ = 174.80       # Since 2024-01-01
 CARENCE = 7               # Délai d'attente (days)
 SEUIL_HEURES = 507
 
-SMIC_HORAIRE = 12.02      # 2026-01-01
-SMIC_MENSUEL = 1823.03    # 2026-01-01, 35 h
+SMIC_HORAIRE = 12.51      # 2026-12-01, décret n° 2026-1082 (no new raise on 2027-01-01)
+SMIC_MENSUEL = 1897.35    # 2026-12-01, 35 h
 # Calendar-based daily SMIC (35 h / 7 days), as used by the franchise formula
 SMIC_JOURNALIER = SMIC_HORAIRE * 35 / 7
 

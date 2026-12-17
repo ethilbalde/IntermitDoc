@@ -80,7 +80,7 @@ def test_franchise_salaires_formula_high_income():
     sr, nht = 36000, 576  # 72 worked days, SJM = 500
     attendu = (sr / are.SMIC_MENSUEL) * (500 / (3 * are.SMIC_JOURNALIER)) - 27
     assert are.franchise_salaires(sr, nht, "8") == int(attendu)
-    assert are.franchise_salaires(sr, nht, "8") == 27
+    assert are.franchise_salaires(sr, nht, "8") == 23  # SMIC 12.51 (2026-12-01)
 
 
 def test_franchise_salaires_spread_over_8_months():
