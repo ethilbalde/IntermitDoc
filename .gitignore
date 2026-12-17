@@ -47,3 +47,6 @@ Thumbs.db
 perplexity-mcp/
 crop_tool.html
 recuperer_fichiers.py
+
+# Claude Code local settings (may contain secrets)
+.claude/settings.local.json

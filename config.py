@@ -95,6 +95,8 @@ DEFAULT_CONFIG = {
     "taux_abattement_net": 23.0,  # % estimatif brut -> net (onglet Revenus) — charges
     # salariales intermittent du spectacle (retraite compl. Audiens, CSG/CRDS,
     # assurance chômage) ramènent généralement le net à ~75-78% du brut.
+    "remise_facture_ae": 10.0,  # % de remise consentie à l'employeur vs coût salarié
+    "type_entreprise_ae": "services",  # "vente", "services" ou "bnc" (cf. TYPES_ENTREPRISE_AE)
     "ia_providers": {
         "claude":  {"enabled": True,  "api_key": ""},
         "openai":  {"enabled": False, "api_key": ""},
