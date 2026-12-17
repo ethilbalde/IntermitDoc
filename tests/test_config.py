@@ -100,3 +100,70 @@ class TestModeleClaude:
         with patch.object(cfg_module, "CONFIG_FILE", fichier):
             config = charger_config()
         assert config["modele_claude"] == "claude-opus-5-5"
+
+
+class TestSauvegarderDonnees:
+
+    def _sources(self, tmp_path):
+        data = tmp_path / "data"
+        data.mkdir()
+        files = []
+        for name in ("employeurs.json", "traites.json", "previsionnels.json"):
+            f = data / name
+            f.write_text('{"x": 1}', encoding="utf-8")
+            files.append(f)
+        return files
+
+    def test_copie_les_fichiers(self, tmp_path):
+        sources = self._sources(tmp_path)
+        dest = tmp_path / "sauvegardes"
+        cible = cfg_module.sauvegarder_donnees(sources, dest)
+        assert cible is not None and cible.parent == dest
+        assert sorted(p.name for p in cible.iterdir()) == [
+            "employeurs.json", "previsionnels.json", "traites.json"]
+        assert (cible / "traites.json").read_text(encoding="utf-8") == '{"x": 1}'
+
+    def test_fichier_absent_ignore(self, tmp_path):
+        sources = self._sources(tmp_path)
+        sources[0].unlink()
+        cible = cfg_module.sauvegarder_donnees(sources, tmp_path / "s")
+        assert sorted(p.name for p in cible.iterdir()) == [
+            "previsionnels.json", "traites.json"]
+
+    def test_rien_a_copier(self, tmp_path):
+        dest = tmp_path / "s"
+        assert cfg_module.sauvegarder_donnees([tmp_path / "absent.json"], dest) is None
+        assert not dest.exists()
+
+    def test_garde_les_10_plus_recentes(self, tmp_path):
+        sources = self._sources(tmp_path)
+        dest = tmp_path / "s"
+        dest.mkdir()
+        for jour in range(1, 13):
+            (dest / f"2026-01-{jour:02d}_120000").mkdir()
+        autre = dest / "notes perso"
+        autre.mkdir()
+        cible = cfg_module.sauvegarder_donnees(sources, dest, garder=10)
+        restants = sorted(p.name for p in dest.iterdir() if p != autre)
+        assert len(restants) == 10
+        assert cible.name in restants
+        assert "2026-01-01_120000" not in restants
+        assert autre.exists()  # folders not created by the backup are left alone
+
+    def test_meme_seconde_pas_d_ecrasement(self, tmp_path):
+        sources = self._sources(tmp_path)
+        dest = tmp_path / "s"
+        a = cfg_module.sauvegarder_donnees(sources, dest)
+        b = cfg_module.sauvegarder_donnees(sources, dest)
+        assert a != b and a.exists() and b.exists()
+
+    def test_jamais_config_ni_agenda(self):
+        noms = {Path(p).name for p in cfg_module.fichiers_a_sauvegarder()}
+        assert noms == {"employeurs.json", "traites.json", "previsionnels.json"}
+
+    def test_erreur_ne_leve_pas(self, tmp_path):
+        sources = self._sources(tmp_path)
+        bloquant = tmp_path / "fichier"
+        bloquant.write_text("x")
+        # destination is a file, so mkdir fails: must be swallowed
+        assert cfg_module.sauvegarder_donnees(sources, bloquant / "s") is None

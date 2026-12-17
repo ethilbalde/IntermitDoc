@@ -22,6 +22,7 @@ from config import (
     sauvegarder_employeurs,
     verifier_traite,
     enregistrer_traite,
+    sauvegarder_donnees,
     logger,
 )
 from extractor import (
@@ -1033,4 +1034,5 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
     def _quitter(self):
         self._en_traitement = False
+        sauvegarder_donnees()
         self.destroy()

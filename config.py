@@ -32,6 +32,8 @@ CONFIG_FILE     = _dossier_config() / "config.json"
 EMPLOYEURS_FILE = _dossier_config() / "employeurs.json"
 TRAITES_FILE    = _dossier_config() / "traites.json"
 LOG_FILE        = _dossier_config() / "intermitdoc.log"
+BACKUP_DIR      = _dossier_config() / "sauvegardes"
+BACKUP_KEEP     = 10
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -366,3 +368,72 @@ def resoudre_dossier_base(config: dict) -> Path:
     if config.get("dossier_base"):
         return Path(config["dossier_base"])
     return Path.home() / "Documents"
+
+
+# ---------------------------------------------------------------------------
+# Automatic data backup (run on app close)
+# ---------------------------------------------------------------------------
+# config.json (API keys) and agenda_liaisons.json (private ICS link) are
+# deliberately excluded: backups must never duplicate secrets.
+_BACKUP_NAME_FORMAT = "%Y-%m-%d_%H%M%S"
+
+
+def fichiers_a_sauvegarder() -> list:
+    from previsionnel import _chemin_prev
+    return [EMPLOYEURS_FILE, TRAITES_FILE, _chemin_prev()]
+
+
+def _est_dossier_sauvegarde(p: Path) -> bool:
+    from datetime import datetime
+    if not p.is_dir():
+        return False
+    try:
+        datetime.strptime(p.name[:17], _BACKUP_NAME_FORMAT)
+    except ValueError:
+        return False
+    return True
+
+
+def _nettoyer_sauvegardes(dossier: Path, garder: int) -> None:
+    import shutil
+    anciens = sorted(p for p in dossier.iterdir() if _est_dossier_sauvegarde(p))
+    for p in anciens[:max(len(anciens) - garder, 0)]:
+        shutil.rmtree(p, ignore_errors=True)
+
+
+def sauvegarder_donnees(sources: list | None = None,
+                        dossier: Path | None = None,
+                        garder: int = BACKUP_KEEP) -> Path | None:
+    """
+    Copy the user data JSON files into a timestamped sub-folder of
+    `dossier` and keep only the `garder` most recent copies.
+    Returns the new folder, or None if there was nothing to copy.
+    Never raises: a failed backup must not block closing the app.
+    """
+    import shutil
+    from datetime import datetime
+    try:
+        if sources is None:
+            sources = fichiers_a_sauvegarder()
+        sources = [Path(s) for s in sources]
+        existants = [s for s in sources if s.is_file()]
+        if not existants:
+            return None
+        dossier = Path(dossier or BACKUP_DIR)
+        dossier.mkdir(parents=True, exist_ok=True)
+        base = datetime.now().strftime(_BACKUP_NAME_FORMAT)
+        cible = dossier / base
+        n = 2
+        while cible.exists():
+            cible = dossier / f"{base}_{n}"
+            n += 1
+        cible.mkdir()
+        for s in existants:
+            shutil.copy2(s, cible / s.name)
+        _nettoyer_sauvegardes(dossier, garder)
+        logger.info("Sauvegarde des donnees : %d fichier(s) -> %s",
+                    len(existants), cible)
+        return cible
+    except Exception:
+        logger.exception("Sauvegarde des donnees echouee")
+        return None
