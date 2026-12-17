@@ -199,7 +199,7 @@ def _generer_pdf_bilan(chemin_dest: str, stats: dict,
     separateur()
 
     # — Chiffres clés —
-    ligne("CHIFFRES CLÉS", taille=11, gras=True)
+    ligne("CHIFFRES CLÉS (contrats réels uniquement, sans prévisionnel)", taille=11, gras=True)
     y += 2
     chiffres = [
         ("Heures travaillées",     f"{stats.get('total_heures', 0):.1f} h"),
@@ -791,8 +791,8 @@ class OngletSuivi(tk.Frame):
         def _avec_prev(reel_txt: str, reel_val, prev_val, prev_txt: str) -> str:
             """Append forecast value (⏳) when it differs from actual."""
             if abs(float(prev_val) - float(reel_val)) < 0.01:
-                return reel_txt
-            return f"{reel_txt}  ⏳ {prev_txt}"
+                return f"Réel : {reel_txt}"
+            return f"Réel : {reel_txt}\n⏳ Prévi : {prev_txt}"
 
         mises_a_jour = {
             "heures":     _avec_prev(f"{h_reel:.1f} h", h_reel, h_prev,
@@ -1030,7 +1030,7 @@ class DialogueCalculARE(tk.Toplevel):
                  bg="#E65100", fg="white",
                  font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
         annexe = self._cfg.get("annexe", "?")
-        tk.Label(hdr, text=f"Annexe {annexe} — valeurs {are.VALEURS_AU}",
+        tk.Label(hdr, text=f"Réel uniquement (sans prévisionnel) — Annexe {annexe} — valeurs {are.VALEURS_AU}",
                  bg="#E65100", fg="#FFE0CC",
                  font=("", 9)).pack(side=tk.RIGHT, padx=14)
 
