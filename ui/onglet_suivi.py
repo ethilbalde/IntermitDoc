@@ -394,7 +394,7 @@ class OngletSuivi(tk.Frame):
             ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
             ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
             ("aj",        "Allocation /jour (brut estimé)", TH.WARNING, 0, 2),
-            ("mois",      "Allocation mois (30 j, estimée)", TH.SUCCESS, 1, 2),
+            ("mois",      "Allocation mois sur 30 j (estimée)", TH.SUCCESS, 1, 2),
         ]
 
         for key, titre, color, col, tile_row in kpi_defs:
@@ -1172,8 +1172,8 @@ class DialogueCalculARE(tk.Toplevel):
             sjm_ann = are.sjm(total_sal, total_h, ann)
             taux_csg = self._cfg.get("taux_csg", "plein")
             aj_nette, retraite, csg, crds = are.aj_nette(aj_brute, sjm_ann, taux_csg)
-            mensuel_brut = aj_brute * 30.4
-            mensuel_net  = aj_nette * 30.4
+            mensuel_brut = aj_brute * 30
+            mensuel_net  = aj_nette * 30
 
             a1, seuil_sr, a2, b1, seuil_nht, b2, coeff_c, _ = params
             self._ligne(f3, f"AJ minimale (base de calcul)", f"{self.AJ_MIN:.2f} €")
@@ -1220,9 +1220,9 @@ class DialogueCalculARE(tk.Toplevel):
                         f"{aj_nette:.2f} €/jour", gras_val=True,
                         couleur_val="#2E7D32")
             self._separateur(f3)
-            self._ligne(f3, "Mensuel brut estimé (× 30,4 j)",
+            self._ligne(f3, "Mensuel brut estimé (sur 30 j)",
                         f"{mensuel_brut:.0f} €/mois")
-            self._ligne(f3, "Mensuel net estimé",
+            self._ligne(f3, "Mensuel net estimé (sur 30 j)",
                         f"{mensuel_net:.0f} €/mois", gras_val=True,
                         couleur_val="#2E7D32")
             resultats_annexe[ann] = {
@@ -1299,8 +1299,8 @@ class DialogueCalculARE(tk.Toplevel):
         recap = [
             ("AJR brute",          f"{aj_brute:.2f} €/jour"),
             ("AJR nette",          f"{aj_nette:.2f} €/jour"),
-            ("Mensuel brut ARE",   f"{mensuel_brut:.0f} €/mois"),
-            ("Mensuel net ARE",    f"{mensuel_net:.0f} €/mois"),
+            ("Mensuel brut ARE (30 j)", f"{mensuel_brut:.0f} €/mois"),
+            ("Mensuel net ARE (30 j)", f"{mensuel_net:.0f} €/mois"),
             ("Total ARE brut",     f"{total_are_brut:.0f} € sur 12 mois"),
             ("Total ARE net",      f"{total_are_net:.0f} € sur 12 mois"),
             ("Congés Spectacle",   f"≈ {conges_estim:.2f} €"),
