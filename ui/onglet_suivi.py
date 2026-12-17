@@ -208,7 +208,7 @@ def _generer_pdf_bilan(chemin_dest: str, stats: dict,
         ("Employeurs différents",  str(stats.get('nb_employeurs', 0))),
         ("Jours calendaires",      str(stats.get('nb_jours', 0))),
         ("SJR estimé",             f"{stats.get('sjr', 0):.2f} EUR/jour"),
-        ("Allocation estimée",     f"~{stats.get('aj_estime', 0):.2f} EUR/jour"),
+        ("Allocation brute estimée", f"~{stats.get('aj_estime', 0):.2f} EUR/jour"),
     ]
     for label, val in chiffres:
         page.draw_rect(fitz.Rect(30, y-10, 565, y+4), color=GRIS, fill=GRIS)
@@ -393,8 +393,8 @@ class OngletSuivi(tk.Frame):
             ("manquantes","Heures manquantes",  TH.DANGER,         1, 0),
             ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
             ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
-            ("aj",        "Allocation /jour",   TH.WARNING,        0, 2),
-            ("mois",      "Allocation mois (30 j) brut / net estimés", TH.SUCCESS, 1, 2),
+            ("aj",        "Allocation /jour (brut estimé)", TH.WARNING, 0, 2),
+            ("mois",      "Allocation mois sur 30 j (estimée)", TH.SUCCESS, 1, 2),
         ]
 
         for key, titre, color, col, tile_row in kpi_defs:
@@ -806,13 +806,13 @@ class OngletSuivi(tk.Frame):
             "sjr":        _avec_prev(f"{s.get('sjr', 0):.2f} €/j",
                                      s.get("sjr", 0), sp.get("sjr", s.get("sjr", 0)),
                                      f"{sp.get('sjr', 0):.2f}"),
-            "aj":         _avec_prev(f"~{s.get('aj_estime', 0):.2f} €/j",
+            "aj":         _avec_prev(f"~{s.get('aj_estime', 0):.2f} €/j brut",
                                      s.get("aj_estime", 0),
                                      sp.get("aj_estime", s.get("aj_estime", 0)),
                                      f"~{sp.get('aj_estime', 0):.2f}"),
-            "mois":       _avec_prev(f"~{mois_brut_reel:.0f} / {mois_reel:.0f} €",
+            "mois":       _avec_prev(f"brut ~{mois_brut_reel:.0f} € / net ~{mois_reel:.0f} €",
                                      mois_reel, mois_prev,
-                                     f"~{mois_brut_prev:.0f} / {mois_prev:.0f} €"),
+                                     f"brut {mois_brut_prev:.0f} / net {mois_prev:.0f} €"),
         }
         for key, val in mises_a_jour.items():
             lbl = self._labels_chiffres.get(key)
@@ -1172,8 +1172,8 @@ class DialogueCalculARE(tk.Toplevel):
             sjm_ann = are.sjm(total_sal, total_h, ann)
             taux_csg = self._cfg.get("taux_csg", "plein")
             aj_nette, retraite, csg, crds = are.aj_nette(aj_brute, sjm_ann, taux_csg)
-            mensuel_brut = aj_brute * 30.4
-            mensuel_net  = aj_nette * 30.4
+            mensuel_brut = aj_brute * 30
+            mensuel_net  = aj_nette * 30
 
             a1, seuil_sr, a2, b1, seuil_nht, b2, coeff_c, _ = params
             self._ligne(f3, f"AJ minimale (base de calcul)", f"{self.AJ_MIN:.2f} €")
@@ -1220,9 +1220,9 @@ class DialogueCalculARE(tk.Toplevel):
                         f"{aj_nette:.2f} €/jour", gras_val=True,
                         couleur_val="#2E7D32")
             self._separateur(f3)
-            self._ligne(f3, "Mensuel brut estimé (× 30,4 j)",
+            self._ligne(f3, "Mensuel brut estimé (sur 30 j)",
                         f"{mensuel_brut:.0f} €/mois")
-            self._ligne(f3, "Mensuel net estimé",
+            self._ligne(f3, "Mensuel net estimé (sur 30 j)",
                         f"{mensuel_net:.0f} €/mois", gras_val=True,
                         couleur_val="#2E7D32")
             resultats_annexe[ann] = {
@@ -1299,7 +1299,9 @@ class DialogueCalculARE(tk.Toplevel):
         recap = [
             ("AJR brute",          f"{aj_brute:.2f} €/jour"),
             ("AJR nette",          f"{aj_nette:.2f} €/jour"),
-            ("Mensuel net ARE",    f"{mensuel_net:.0f} €/mois"),
+            ("Mensuel brut ARE (30 j)", f"{mensuel_brut:.0f} €/mois"),
+            ("Mensuel net ARE (30 j)", f"{mensuel_net:.0f} €/mois"),
+            ("Total ARE brut",     f"{total_are_brut:.0f} € sur 12 mois"),
             ("Total ARE net",      f"{total_are_net:.0f} € sur 12 mois"),
             ("Congés Spectacle",   f"≈ {conges_estim:.2f} €"),
             ("Jours non indemnisés", f"{total_attente} jours"),
