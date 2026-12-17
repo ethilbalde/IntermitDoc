@@ -394,7 +394,7 @@ class OngletSuivi(tk.Frame):
             ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
             ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
             ("aj",        "Allocation /jour",   TH.WARNING,        0, 2),
-            ("mois",      "Allocation mois (30 j, net estimé)", TH.SUCCESS, 1, 2),
+            ("mois",      "Allocation mois (30 j) brut / net estimés", TH.SUCCESS, 1, 2),
         ]
 
         for key, titre, color, col, tile_row in kpi_defs:
@@ -782,9 +782,11 @@ class OngletSuivi(tk.Frame):
         sal_prev = sp.get("total_salaire", sal_reel)
         manquantes = s.get("manquantes", 0)
         manq_prev  = sp.get("manquantes", manquantes)
-        # Full month without any worked day: net daily allowance x 30
+        # Full month without any worked day: daily allowance x 30
         mois_reel = s.get("aj_nette_estime", 0) * 30
         mois_prev = sp.get("aj_nette_estime", s.get("aj_nette_estime", 0)) * 30
+        mois_brut_reel = s.get("aj_estime", 0) * 30
+        mois_brut_prev = sp.get("aj_estime", s.get("aj_estime", 0)) * 30
 
         def _avec_prev(reel_txt: str, reel_val, prev_val, prev_txt: str) -> str:
             """Append forecast value (⏳) when it differs from actual."""
@@ -808,9 +810,9 @@ class OngletSuivi(tk.Frame):
                                      s.get("aj_estime", 0),
                                      sp.get("aj_estime", s.get("aj_estime", 0)),
                                      f"~{sp.get('aj_estime', 0):.2f}"),
-            "mois":       _avec_prev(f"~{mois_reel:.0f} €",
+            "mois":       _avec_prev(f"~{mois_brut_reel:.0f} / {mois_reel:.0f} €",
                                      mois_reel, mois_prev,
-                                     f"~{mois_prev:.0f} €"),
+                                     f"~{mois_brut_prev:.0f} / {mois_prev:.0f} €"),
         }
         for key, val in mises_a_jour.items():
             lbl = self._labels_chiffres.get(key)
