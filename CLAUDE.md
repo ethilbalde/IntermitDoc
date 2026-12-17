@@ -14,6 +14,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - Boost IA (`ui/dialogues.py`) : par fournisseur, lien « 🔑 Obtenir / recréer une clé API » + bouton « ↻ Actualiser » (liste des modèles) ; clé manquante/refusée/réseau → message clair (`_cle_ou_avertir`, `expliquer_erreur_ia`)
 - Logs runtime : `%APPDATA%\IntermitDoc\intermitdoc.log`
 - Config/données : `%APPDATA%\IntermitDoc\` (config.json, employeurs.json, traites.json, previsionnels.json)
+- Sauvegarde auto : `config.sauvegarder_donnees()` appelée dans `FenetrePrincipale._quitter` → `%APPDATA%\IntermitDoc\sauvegardes\AAAA-MM-JJ_HHMMSS\`, 10 copies (`BACKUP_KEEP`) ; jamais config.json ni agenda_liaisons.json (secrets) ; ne lève jamais d'exception
 
 ## Architecture
 
@@ -30,7 +31,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (92 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (99 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 

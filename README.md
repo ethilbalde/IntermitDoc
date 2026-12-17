@@ -191,6 +191,12 @@ Au premier démarrage, le programme vous demande :
 
 Vos réglages et données sont stockés dans `%APPDATA%\IntermitDoc\` sur **votre** machine.
 
+**Sauvegarde automatique** : à chaque fermeture, l'app copie `employeurs.json`, `traites.json` et
+`previsionnels.json` dans `%APPDATA%\IntermitDoc\sauvegardes\AAAA-MM-JJ_HHMMSS\` et garde les
+10 copies les plus récentes. Pour restaurer, fermez l'app et recopiez le fichier voulu dans
+`%APPDATA%\IntermitDoc\`. `config.json` (clés API) et `agenda_liaisons.json` (lien d'agenda)
+ne sont jamais copiés. Ces copies restent sur le même disque : elles ne protègent pas d'une panne.
+
 ---
 
 ## Confidentialité
