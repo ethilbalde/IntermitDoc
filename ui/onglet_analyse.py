@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 1 — Analyser & Classer: page table and analysis dialogs."""
+"""Tab 1 — Classer des PDF: page table and analysis dialogs."""
 import io
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -536,8 +536,8 @@ class TableauPages(tk.Frame):
         self._construire()
 
     def _construire(self):
-        scroll_v = tk.Scrollbar(self, orient=tk.VERTICAL)
-        scroll_h = tk.Scrollbar(self, orient=tk.HORIZONTAL)
+        scroll_v = ttk.Scrollbar(self, orient=tk.VERTICAL)
+        scroll_h = ttk.Scrollbar(self, orient=tk.HORIZONTAL)
 
         # Style dédié : la ligne doit être assez haute pour la miniature
         # (voir _creer_photo) — sinon l'image déborde sur les lignes
@@ -571,9 +571,9 @@ class TableauPages(tk.Frame):
         self.tree.tag_configure("conf_basse",      background=COULEURS_CONFIANCE["basse"])
         self.tree.tag_configure("statut_ok",       background=COULEUR_OK)
         self.tree.tag_configure("statut_err",      background=COULEUR_ERR)
-        self.tree.tag_configure("statut_fallback", background="#FFE0B2")
-        self.tree.tag_configure("statut_ignore",   background="#E0E0E0", foreground="#9E9E9E")
-        self.tree.tag_configure("aem_incomplet",   background="#FFCDD2")
+        self.tree.tag_configure("statut_fallback", background=TH.ROW_FALLBACK)
+        self.tree.tag_configure("statut_ignore",   background=TH.ROW_IGNORE, foreground=TH.TEXT_MUTED)
+        self.tree.tag_configure("aem_incomplet",   background=TH.ROW_ERR)
 
         self.tree.bind("<Button-1>", self._on_clic)
         self.tree.bind("<Double-1>", self._on_double_clic)

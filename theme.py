@@ -294,7 +294,8 @@ def _patch_ttk_style(p: dict, sv_actif: bool) -> None:
     style.configure("TRadiobutton", background=surf, foreground=text)
     style.configure("Switch.TCheckbutton", background=surf, foreground=text)
     style.configure("Accent.TButton", font=FONT_LABEL)
-    style.configure("Treeview", rowheight=30, font=FONT_BASE)
+    style.configure("Treeview", rowheight=30, font=FONT_BASE, background=p["CARD"],
+                    fieldbackground=p["CARD"], foreground=text)
     style.configure("Treeview.Heading", font=FONT_LABEL)
     style.configure("TNotebook", background=surf)
     style.configure("TNotebook.Tab", font=FONT_BASE)
@@ -531,12 +532,12 @@ class Bouton(tk.Canvas):
                          height=hauteur, bg=_fond_parent(parent))
         import tkinter.font as tkfont
         self._texte, self._command, self._variante = text, command, variante
-        self._hauteur, self._etat, self._survol = hauteur, state, False
+        self._hauteur, self._etat, self._survol = hauteur, str(state), False
         police = FONT_LABEL if variante != "secondaire" else FONT_BASE
         self._police = police
         mesure = tkfont.Font(family=police[0], size=police[1],
                              weight=police[2] if len(police) > 2 else "normal").measure(text)
-        self.configure(width=largeur or mesure + 32)
+        tk.Canvas.configure(self, width=largeur or mesure + 32)
         self.bind("<Configure>", lambda _e: self._dessiner())
         self.bind("<Enter>", lambda _e: self._set_survol(True))
         self.bind("<Leave>", lambda _e: self._set_survol(False))
@@ -557,7 +558,7 @@ class Bouton(tk.Canvas):
     def _dessiner(self) -> None:
         self.delete("all")
         fond, texte, bord = self._couleurs()
-        w = int(self.cget("width")) if self.winfo_width() <= 1 else self.winfo_width()
+        w = int(tk.Canvas.cget(self, "width")) if self.winfo_width() <= 1 else self.winfo_width()
         h = self._hauteur
         _arrondi(self, 1, 1, w - 2, h - 2, 9, fill=fond, outline=bord)
         self.create_text(w / 2, h / 2, text=self._texte, fill=texte, font=self._police)
@@ -574,11 +575,45 @@ class Bouton(tk.Canvas):
 
     def configure_etat(self, state: str) -> None:
         self._etat = state
-        self.configure(cursor="" if state == "disabled" else "hand2")
+        tk.Canvas.configure(self, cursor="" if state == "disabled" else "hand2")
         self._dessiner()
 
+    def configure(self, cnf=None, **kw):
+        """Accept tk.Button-style options (state, text, command) as a drop-in."""
+        if isinstance(cnf, dict):
+            kw = {**cnf, **kw}
+            cnf = None
+        redessiner = False
+        if "text" in kw:
+            self._texte = kw.pop("text")
+            redessiner = True
+        if "command" in kw:
+            self._command = kw.pop("command")
+        if "state" in kw:
+            self.configure_etat(str(kw.pop("state")))
+        if kw or cnf:
+            resultat = tk.Canvas.configure(self, cnf, **kw)
+        else:
+            resultat = None
+        if redessiner:
+            self._dessiner()
+        return resultat
+
+    config = configure
+
+    def cget(self, key):
+        if key == "state":
+            return self._etat
+        if key == "text":
+            return self._texte
+        return tk.Canvas.cget(self, key)
+
+    def invoke(self) -> None:
+        if self._etat != "disabled" and self._command:
+            self._command()
+
     def recolorer(self) -> None:
-        self.configure(bg=_fond_parent(self.master))
+        tk.Canvas.configure(self, bg=_fond_parent(self.master))
         self._dessiner()
 
 
@@ -591,8 +626,8 @@ def bouton(parent, text: str, command=None, principal: bool = False, **kwargs) -
 class Carte(tk.Canvas):
     """Rounded card. Put content in .inner (a Frame with bg=TH.CARD)."""
 
-    def __init__(self, parent, padding: int = 20, rayon: int = 14):
-        super().__init__(parent, highlightthickness=0, bd=0, height=10, width=1,
+    def __init__(self, parent, padding: int = 20, rayon: int = 14, largeur: int = 1):
+        super().__init__(parent, highlightthickness=0, bd=0, height=10, width=largeur,
                          bg=_fond_parent(parent))
         self._pad, self._rayon = padding, rayon
         self.inner = tk.Frame(self, bg=CARD)
@@ -616,8 +651,35 @@ class Carte(tk.Canvas):
         self._dessiner()
 
 
-def carte(parent, padding: int = 20) -> "Carte":
-    return Carte(parent, padding=padding)
+def carte(parent, padding: int = 20, largeur: int = 1) -> "Carte":
+    return Carte(parent, padding=padding, largeur=largeur)
+
+
+def entete_page(parent, titre: str, sous_titre: str = "") -> tuple:
+    """Page header: serif title + secondary line on the left, actions frame on the right.
+
+    Returns (header_frame, subtitle_label, actions_frame)."""
+    entete = tk.Frame(parent, bg=SURFACE)
+    gauche = tk.Frame(entete, bg=SURFACE)
+    gauche.pack(side=tk.LEFT, fill=tk.X, expand=True)
+    tk.Label(gauche, text=titre, font=FONT_TITLE, bg=SURFACE, fg=TEXT_PRIMARY,
+             anchor="w").pack(anchor="w")
+    sous = tk.Label(gauche, text=sous_titre, font=FONT_BASE, bg=SURFACE,
+                    fg=TEXT_SECONDARY, anchor="w", justify=tk.LEFT)
+    sous.pack(anchor="w")
+    actions = tk.Frame(entete, bg=SURFACE)
+    actions.pack(side=tk.RIGHT, anchor="n", pady=(8, 0))
+    return entete, sous, actions
+
+
+def libelle(parent, texte: str, style: str = "corps", **kwargs) -> tk.Label:
+    """Label on the parent's background. style: corps | petit | secondaire | gras | section."""
+    polices = {"corps": FONT_BASE, "petit": FONT_SMALL, "secondaire": FONT_BASE,
+               "gras": FONT_LABEL, "section": FONT_SECTION}
+    couleurs = {"petit": TEXT_MUTED, "secondaire": TEXT_SECONDARY}
+    kwargs.setdefault("bg", _fond_parent(parent))
+    kwargs.setdefault("fg", couleurs.get(style, TEXT_PRIMARY))
+    return tk.Label(parent, text=texte, font=polices[style], **kwargs)
 
 
 def titre_page(parent, titre: str, sous_titre: str = "") -> tk.Frame:

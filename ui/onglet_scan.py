@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 6 — Scan & Déplacement."""
+"""Tab 6 — Ranger mes dossiers (scan et déplacement)."""
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path

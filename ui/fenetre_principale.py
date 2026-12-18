@@ -477,13 +477,13 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         self.tab_employeurs = OngletEmployeurs(self._contenu)
 
         nav = self.navigation
-        nav.ajouter(self.tab_analyse, "analyse", "Analyser & classer")
+        nav.ajouter(self.tab_analyse, "analyse", "Classer des PDF")
         nav.ajouter(self.tab_suivi, "droits", "Mes droits")
-        nav.ajouter(self.tab_historique, "historique", "Historique & contrats")
-        nav.ajouter(self.tab_documents, "documents", "Documents")
-        nav.ajouter(self.tab_recap, "bilan", "Bilan par période")
+        nav.ajouter(self.tab_historique, "historique", "Mes contrats")
+        nav.ajouter(self.tab_documents, "documents", "Mes documents")
+        nav.ajouter(self.tab_recap, "bilan", "Bilans")
         nav.ajouter(self.tab_revenus, "revenus", "Revenus")
-        nav.ajouter(self.tab_scan, "scan", "Scan & déplacement")
+        nav.ajouter(self.tab_scan, "scan", "Ranger mes dossiers")
         nav.ajouter(self.tab_employeurs, "employeurs", "Employeurs")
         nav.ajouter_pied("parametres", "Paramètres", self._ouvrir_parametres)
         nav.ajouter_pied("theme", "Thème clair / sombre", self._basculer_theme)
@@ -514,15 +514,25 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
             self.tab_documents.actualiser()
 
     def _construire_onglet_analyse(self, parent):
-        # Zone de drop
-        frame_drop = tk.Frame(parent, pady=4)
-        frame_drop.pack(fill=tk.X, padx=10, pady=(8, 2))
+        page = tk.Frame(parent, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
+        entete, _sous, actions = TH.entete_page(
+            page, "Classer des PDF",
+            "Déposez vos PDF : l'IA les lit, vous vérifiez, puis on les range.")
+        entete.pack(fill=tk.X)
+        TH.Bouton(actions, "Scanner un dossier…",
+                  self._scanner_dossier_recursif).pack(side=tk.RIGHT)
+        TH.Bouton(actions, "Parcourir…", self._choisir_fichier).pack(
+            side=tk.RIGHT, padx=(0, 10))
+
+        # Zone de drop
+        carte_drop = TH.Carte(page, padding=8)
+        carte_drop.pack(fill=tk.X, pady=(16, 10))
         self.lbl_drop = tk.Label(
-            frame_drop,
-            text="  Glissez un PDF, plusieurs PDF ou un dossier ici  ·  ou  ·  cliquez Parcourir",
-            relief=tk.FLAT, bd=0, pady=16,
-            bg=TH.PRIMARY_LIGHT, fg=TH.PRIMARY_DARK,
+            carte_drop.inner,
+            text="Glissez un PDF, plusieurs PDF ou un dossier ici, ou cliquez pour parcourir",
+            bd=0, pady=18, bg=TH.PRIMARY_LIGHT, fg=TH.PRIMARY_DARK,
             font=TH.FONT_BODY, cursor="hand2",
         )
         self.lbl_drop.pack(fill=tk.X)
@@ -533,106 +543,67 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
             self.lbl_drop.dnd_bind("<<Drop>>", self._on_drop)
         else:
             self.lbl_drop.config(
-                text="  Cliquez Parcourir pour choisir un ou plusieurs PDF",
-                bg="#FFF9C4"
-            )
+                text="Cliquez pour choisir un ou plusieurs PDF",
+                bg=TH.WARNING_LIGHT, fg=TH.WARNING)
 
-        # Boutons d'action sous la zone de drop
-        frame_btns = tk.Frame(parent)
-        frame_btns.pack(fill=tk.X, padx=10, pady=(2, 4))
-        tk.Button(frame_btns, text="Parcourir...",
-                  command=self._choisir_fichier, width=14,
-                  pady=6).pack(side=tk.LEFT, padx=(0, 6))
-        tk.Button(frame_btns, text="📂  Scanner un dossier...",
-                  command=self._scanner_dossier_recursif, width=22,
-                  bg="#6A1B9A", fg="white",
-                  pady=6).pack(side=tk.LEFT)
-
-        # Fichier(s) selectionnes
-        frame_pdf = tk.Frame(parent, pady=2)
-        frame_pdf.pack(fill=tk.X, padx=10)
-        tk.Label(frame_pdf, text="Fichier(s) :", width=16, anchor="w").pack(side=tk.LEFT)
+        # Fichiers + dossier de sortie
+        grille = tk.Frame(page, bg=TH.SURFACE)
+        grille.pack(fill=tk.X)
+        grille.columnconfigure(1, weight=1)
+        TH.libelle(grille, "Fichier(s)", "secondaire").grid(row=0, column=0, sticky="w", padx=(0, 12))
         self.var_chemin = tk.StringVar()
-        tk.Entry(frame_pdf, textvariable=self.var_chemin,
-                 state="readonly", readonlybackground="white").pack(
-            side=tk.LEFT, fill=tk.X, expand=True, padx=6)
-
-        # Dossier de sortie
-        frame_sortie = tk.Frame(parent, pady=2)
-        frame_sortie.pack(fill=tk.X, padx=10)
-        tk.Label(frame_sortie, text="Dossier de sortie :", width=16, anchor="w").pack(side=tk.LEFT)
-        self.var_dossier_sortie = tk.StringVar(
-            value=self.cfg.get("dossier_base", "")
-        )
-        tk.Entry(frame_sortie, textvariable=self.var_dossier_sortie).pack(
-            side=tk.LEFT, fill=tk.X, expand=True, padx=6)
-        tk.Button(frame_sortie, text="Choisir...",
-                  command=self._choisir_dossier_sortie, width=11).pack(side=tk.LEFT)
+        ttk.Entry(grille, textvariable=self.var_chemin, state="readonly").grid(
+            row=0, column=1, sticky="ew", pady=3)
+        TH.libelle(grille, "Dossier de sortie", "secondaire").grid(row=1, column=0, sticky="w", padx=(0, 12))
+        self.var_dossier_sortie = tk.StringVar(value=self.cfg.get("dossier_base", ""))
+        ttk.Entry(grille, textvariable=self.var_dossier_sortie).grid(
+            row=1, column=1, sticky="ew", pady=3)
+        TH.Bouton(grille, "Choisir…", self._choisir_dossier_sortie).grid(
+            row=1, column=2, padx=(10, 0))
 
         # Bouton analyser
-        frame_action = tk.Frame(parent, pady=6)
-        frame_action.pack(fill=tk.X, padx=10)
-        self.btn_analyser = tk.Button(
-            frame_action, text="Analyser le PDF",
-            command=self._lancer_analyse,
-            bg=TH.PRIMARY, fg="white",
-            padx=16, pady=6,
-            font=TH.FONT_HEADING,
-            relief=tk.FLAT, cursor="hand2",
-        )
+        frame_action = tk.Frame(page, bg=TH.SURFACE)
+        frame_action.pack(fill=tk.X, pady=(12, 10))
+        self.btn_analyser = TH.Bouton(frame_action, "Analyser le PDF",
+                                      self._lancer_analyse, variante="principal")
         self.btn_analyser.pack(side=tk.LEFT)
-        tk.Label(frame_action,
-                 text="  Double-clic ou [ Editer ] pour corriger -- AEM : 2e analyse heures/salaire automatique",
-                 fg="#555", font=("", 8)).pack(side=tk.LEFT, padx=10)
+        TH.libelle(frame_action,
+                   "Double-clic ou Éditer pour corriger. AEM : 2e analyse heures/salaire automatique.",
+                   "petit").pack(side=tk.LEFT, padx=14)
 
-        ttk.Separator(parent, orient=tk.HORIZONTAL).pack(fill=tk.X, padx=10, pady=2)
+        # Journal
+        self.log = scrolledtext.ScrolledText(
+            page, height=5, state=tk.DISABLED, font=("Consolas", 9), bd=0,
+            bg=TH.CARD, fg=TH.TEXT_PRIMARY, highlightthickness=1,
+            highlightbackground=TH.BORDER, highlightcolor=TH.BORDER)
+        self.log.pack(side=tk.BOTTOM, fill=tk.X)
 
-        # Tableau (gauche) + panneau d'actions (droite)
-        frame_milieu = tk.Frame(parent)
-        frame_milieu.pack(fill=tk.BOTH, expand=True, padx=10)
+        # Progression
+        frame_progress = tk.Frame(page, bg=TH.SURFACE)
+        frame_progress.pack(side=tk.BOTTOM, fill=tk.X, pady=(10, 4))
+        self.lbl_progress = TH.libelle(frame_progress, "Prêt.", "petit", anchor="w")
+        self.lbl_progress.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.progress = ttk.Progressbar(frame_progress, mode="determinate", length=300)
+        self.progress.pack(side=tk.RIGHT)
 
-        frame_actions = tk.Frame(frame_milieu)
-        frame_actions.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))
+        # Tableau (gauche) + actions (droite)
+        frame_milieu = tk.Frame(page, bg=TH.SURFACE)
+        frame_milieu.pack(fill=tk.BOTH, expand=True)
 
-        self.btn_classifier = tk.Button(
-            frame_actions, text="✓ Classifier tout",
-            command=self._classifier_tout,
-            bg=TH.BTN_SUCCESS[0], fg=TH.BTN_SUCCESS[1],
-            font=TH.FONT_HEADING,
-            padx=14, pady=10, width=18,
-            relief=tk.FLAT, cursor="hand2",
-            state=tk.DISABLED,
-        )
-        self.btn_classifier.pack(fill=tk.X, pady=(4, 8))
-        self.btn_classifier_sel = tk.Button(
-            frame_actions, text="Classifier sélection",
-            command=self._classifier_selection,
-            font=TH.FONT_BODY,
-            padx=14, pady=8, width=18,
-            relief=tk.FLAT, cursor="hand2",
-            state=tk.DISABLED,
-        )
-        self.btn_classifier_sel.pack(fill=tk.X, pady=8)
-        tk.Button(frame_actions, text="Vider",
-                  command=self._vider_tableau,
-                  font=TH.FONT_BODY,
-                  padx=14, pady=8, width=18).pack(fill=tk.X, pady=8)
+        frame_actions = tk.Frame(frame_milieu, bg=TH.SURFACE)
+        frame_actions.pack(side=tk.RIGHT, fill=tk.Y, padx=(14, 0))
+        self.btn_classifier = TH.Bouton(
+            frame_actions, "Classer tout", self._classifier_tout,
+            variante="fort", largeur=170, hauteur=40, state=tk.DISABLED)
+        self.btn_classifier.pack(fill=tk.X, pady=(0, 10))
+        self.btn_classifier_sel = TH.Bouton(
+            frame_actions, "Classer la sélection", self._classifier_selection,
+            largeur=170, state=tk.DISABLED)
+        self.btn_classifier_sel.pack(fill=tk.X, pady=(0, 10))
+        TH.Bouton(frame_actions, "Vider", self._vider_tableau, largeur=170).pack(fill=tk.X)
 
         self.tableau = TableauPages(frame_milieu, app=self)
         self.tableau.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-
-        # Progression
-        frame_progress = tk.Frame(parent)
-        frame_progress.pack(fill=tk.X, padx=10, pady=2)
-        self.lbl_progress = tk.Label(frame_progress, text="Pret.", anchor="w")
-        self.lbl_progress.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        self.progress = ttk.Progressbar(frame_progress, mode="determinate", length=300)
-        self.progress.pack(side=tk.RIGHT, padx=6)
-
-        # Journal
-        self.log = scrolledtext.ScrolledText(parent, height=5, state=tk.DISABLED,
-                                             font=("Consolas", 9))
-        self.log.pack(fill=tk.X, padx=10, pady=(0, 6))
 
     # ---- helpers UI ----
 
@@ -731,7 +702,7 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         noms = ", ".join(Path(p).name for p in chemins)
         self.lbl_drop.config(
             text=f"  {len(chemins)} fichier(s) : {noms[:80]}",
-            bg="#E8F5E9", fg="#2E7D32"
+            bg=TH.SUCCESS_LIGHT, fg=TH.SUCCESS
         )
 
     def _choisir_dossier_sortie(self):

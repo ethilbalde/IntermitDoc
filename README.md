@@ -6,6 +6,12 @@ journalière selon les formules officielles France Travail.
 
 **Aucune compétence technique requise** : téléchargez, installez, lancez.
 
+> ⚠️ **Estimations uniquement.** Les montants, dates et droits affichés par IntermitDoc
+> sont des **estimations** à titre indicatif. Ce n'est ni un conseil juridique, ni une
+> décision de France Travail : seul France Travail fixe vos droits réels. Vérifiez toujours
+> avec vos documents officiels et votre agence. Logiciel libre et gratuit, **fourni sans
+> aucune garantie** (voir [Licence](#licence)).
+
 ---
 
 ## À quoi ça sert
@@ -23,13 +29,14 @@ tout :
 - **Alerte** quand votre revenu dépasse le seuil où déclarer en intermittent n'est plus
   rentable
 
-Tout se passe sur votre ordinateur. Vos données ne sont jamais partagées.
+Tout se passe sur votre ordinateur, sauf l'analyse par IA (optionnelle) : voir
+[Clé API et confidentialité](#clé-api-et-confidentialité).
 
 ---
 
 ## Comment ça marche — les 8 onglets
 
-### 1. Analyser & Classer
+### 1. Classer des PDF
 Le cœur du programme. Déposez un ou plusieurs PDF (ou un dossier entier) : le programme
 lit le texte, identifie le type de document, l'employeur, la période, les heures et le
 salaire brut. Pour les AEM, une seconde analyse cible précisément les libellés officiels
@@ -57,7 +64,7 @@ Votre tableau de bord ARE :
   3 barres. Simulation possible avec les prévisionnels.
   Ce sont des estimations
 
-### 3. Historique & Contrats futurs
+### 3. Mes contrats (historique et contrats futurs)
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
 ouvrir, dupliquer vers d'autres dates (calendrier), modifier, supprimer (sélection
 multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à venir, et
@@ -65,12 +72,12 @@ multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à veni
 (lien ICS, sans OAuth) via une table de correspondance mot-clé du titre → employeur/type
 entièrement personnalisable, avec un nombre d'heures type par employeur (ex. LR GROUP : 7 h) appliqué automatiquement aux contrats importés ; les tags de travail (`[taff]`, `[Flo]`…) tolèrent majuscules et fautes de frappe.
 
-### 4. Documents
+### 4. Mes documents
 Parcourez d'un coup d'œil **tous les documents d'un mois** (AEM, bulletins de paie, CS, CT,
 STC) : navigation année/mois, filtre par type, aperçu PDF intégré à droite (pages, plein
 écran, ouverture dans votre lecteur, accès au dossier du mois).
 
-### 4b. Bilan par période
+### 4b. Bilans (par période)
 Vue d'ensemble par période anniversaire ARE : toutes vos périodes côte à côte (heures,
 salaire, contrats, employeurs, droits ouverts ou non) + tableau détaillé de tous les
 contrats, filtrable par type de document, avec alerte sur les bulletins de paie sans AEM
@@ -82,7 +89,7 @@ Vue transversale toutes périodes ARE confondues : graphique d'évolution du sal
 répartition par employeur et par type de document, revenu mensuel moyen, estimation nette
 (taux d'abattement personnalisable), historique du seuil de rentabilité, export CSV.
 
-### 6. Scan & Déplacement
+### 6. Ranger mes dossiers (scan et déplacement)
 Scanne un dossier plein de PDF en vrac et propose un classement en masse, avec
 prévisualisation et confirmation avant tout déplacement.
 
@@ -124,7 +131,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes contrats). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime
@@ -208,19 +215,38 @@ ne sont jamais copiés. Ces copies restent sur le même disque : elles ne protè
 
 ---
 
-## Confidentialité
+## Clé API et confidentialité
 
-- Clés API, employeurs, contrats, prévisionnels : stockés uniquement dans
-  `%APPDATA%\IntermitDoc\` sur votre machine
-- L'exe distribué ne contient **aucune donnée personnelle** — vous pouvez le transmettre
-  sans risque
-- Seul le texte extrait des PDF est envoyé au fournisseur IA que vous avez configuré, au
-  moment de l'analyse
+- **Chaque utilisateur crée SA PROPRE clé API** chez le fournisseur d'IA de son choix
+  (Anthropic, OpenAI, Google ou Mistral) et en **paie l'usage lui-même**. Le programme
+  affiche un lien pour créer la clé dans Outils → Boost IA. Aucune clé
+  n'est fournie avec le programme. Sans clé, le classement fonctionne par heuristiques
+  locales (moins précis).
+- **Ce qui part sur Internet** : lors d'une analyse IA, le texte extrait des PDF
+  (qui peut contenir nom, adresse, salaire…) est envoyé au fournisseur que vous avez
+  choisi, avec votre clé. Ses conditions et son tarif s'appliquent. Si cela vous gêne,
+  n'activez pas l'IA.
+- **Ce qui reste en local** : vos PDF, leur classement, vos employeurs, contrats,
+  prévisionnels et réglages, dans `%APPDATA%\IntermitDoc\` et dans votre dossier de
+  classement. Aucun compte, aucune télémétrie.
+- Les clés API sont enregistrées en clair dans `config.json` sur votre PC : ne
+  partagez jamais ce fichier.
+- L'exe distribué ne contient **aucune donnée personnelle**.
+- Seule connexion hors analyse IA : la recherche de mises à jour sur GitHub.
 
 ## Mises à jour
 
 Le programme vérifie les nouvelles versions au démarrage (menu **Outils → Mises à jour**)
 et peut se mettre à jour tout seul depuis les releases GitHub.
+
+## Licence
+
+IntermitDoc est un logiciel libre distribué sous licence **GNU AGPL-3.0** (fichier
+[LICENSE](LICENSE)). Vous pouvez l'utiliser, le copier, le modifier et le redistribuer
+selon ses termes ; si vous diffusez une version modifiée, vous devez en fournir le code
+source sous la même licence. Il est fourni **sans aucune garantie**, y compris sur
+l'exactitude des calculs. Les composants tiers et leurs licences sont listés dans
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 ---

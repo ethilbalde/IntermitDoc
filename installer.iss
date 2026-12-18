@@ -33,7 +33,7 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
-LicenseFile=
+LicenseFile=LICENSE
 SetupLogging=yes
 
 [Languages]
@@ -46,6 +46,8 @@ Name: "installtesseract"; Description: "Installer Tesseract OCR (recommandé —
 [Files]
 Source: "dist\IntermitDoc\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion isreadme
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "installer_assets\tesseract-ocr-w64-setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Tasks: installtesseract
 
 [Icons]
