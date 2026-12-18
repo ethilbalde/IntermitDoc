@@ -6,6 +6,12 @@ journalière selon les formules officielles France Travail.
 
 **Aucune compétence technique requise** : téléchargez, installez, lancez.
 
+> ⚠️ **Estimations uniquement.** Les montants, dates et droits affichés par IntermitDoc
+> sont des **estimations** à titre indicatif. Ce n'est ni un conseil juridique, ni une
+> décision de France Travail : seul France Travail fixe vos droits réels. Vérifiez toujours
+> avec vos documents officiels et votre agence. Logiciel libre et gratuit, **fourni sans
+> aucune garantie** (voir [Licence](#licence)).
+
 ---
 
 ## À quoi ça sert
@@ -23,7 +29,8 @@ tout :
 - **Alerte** quand votre revenu dépasse le seuil où déclarer en intermittent n'est plus
   rentable
 
-Tout se passe sur votre ordinateur. Vos données ne sont jamais partagées.
+Tout se passe sur votre ordinateur, sauf l'analyse par IA (optionnelle) : voir
+[Clé API et confidentialité](#clé-api-et-confidentialité).
 
 ---
 
@@ -37,7 +44,7 @@ Unedic (« Nombre d'HEURES effectuées », « salaire brut soumis à la contribu
 d'assurance chômage »). Chaque document déjà traité est reconnu — pas de doublon possible.
 Vous vérifiez, corrigez si besoin, puis classez d'un clic.
 
-### 2. Suivi Intermittent
+### 2. Mes droits
 Votre tableau de bord ARE :
 - **Période automatique** calculée depuis votre date anniversaire
 - **Jauge 507 h** : vos heures réelles + prévisionnelles vers le seuil de renouvellement
@@ -47,6 +54,15 @@ Votre tableau de bord ARE :
 - **Alerte seuil de rentabilité** : au-delà de 14 400 € brut (réel + prévisionnel) sur la
   période, le programme signale qu'il n'est plus rentable de déclarer en intermittent
 - **Calculer ARE & Congés Spectacle** : détail complet de l'estimation
+- **Droit d'option** : vous saisissez l'allocation journalière et les jours restants de votre
+  chômage régime général (champs vides au départ, gardés sur votre PC). La fenêtre calcule le
+  nouveau droit intermittent sur les 12 mois avant la fin du dernier contrat (heures/507, heures
+  manquantes, AJ brute/nette, date de sortie de chaque contrat = sa date de début + 12 mois) et
+  indique si l'option semble possible : 507 h et soit AJ régime général ≤ 20 €, soit nouveau
+  montant global ≥ 30 % au-dessus du reliquat. Si ce n'est pas possible, elle indique combien
+  de jours de régime général consommer, ou quel brut intermittent ajouter, avec un schéma en
+  3 barres. Simulation possible avec les prévisionnels.
+  Ce sont des estimations
 
 ### 3. Historique & Contrats futurs
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
@@ -115,7 +131,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Suivi ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime
@@ -199,19 +215,38 @@ ne sont jamais copiés. Ces copies restent sur le même disque : elles ne protè
 
 ---
 
-## Confidentialité
+## Clé API et confidentialité
 
-- Clés API, employeurs, contrats, prévisionnels : stockés uniquement dans
-  `%APPDATA%\IntermitDoc\` sur votre machine
-- L'exe distribué ne contient **aucune donnée personnelle** — vous pouvez le transmettre
-  sans risque
-- Seul le texte extrait des PDF est envoyé au fournisseur IA que vous avez configuré, au
-  moment de l'analyse
+- **Chaque utilisateur crée SA PROPRE clé API** chez le fournisseur d'IA de son choix
+  (Anthropic, OpenAI, Google ou Mistral) et en **paie l'usage lui-même**. Le programme
+  affiche un lien pour créer la clé dans Outils → Boost IA. Aucune clé
+  n'est fournie avec le programme. Sans clé, le classement fonctionne par heuristiques
+  locales (moins précis).
+- **Ce qui part sur Internet** : lors d'une analyse IA, le texte extrait des PDF
+  (qui peut contenir nom, adresse, salaire…) est envoyé au fournisseur que vous avez
+  choisi, avec votre clé. Ses conditions et son tarif s'appliquent. Si cela vous gêne,
+  n'activez pas l'IA.
+- **Ce qui reste en local** : vos PDF, leur classement, vos employeurs, contrats,
+  prévisionnels et réglages, dans `%APPDATA%\IntermitDoc\` et dans votre dossier de
+  classement. Aucun compte, aucune télémétrie.
+- Les clés API sont enregistrées en clair dans `config.json` sur votre PC : ne
+  partagez jamais ce fichier.
+- L'exe distribué ne contient **aucune donnée personnelle**.
+- Seule connexion hors analyse IA : la recherche de mises à jour sur GitHub.
 
 ## Mises à jour
 
 Le programme vérifie les nouvelles versions au démarrage (menu **Outils → Mises à jour**)
 et peut se mettre à jour tout seul depuis les releases GitHub.
+
+## Licence
+
+IntermitDoc est un logiciel libre distribué sous licence **GNU AGPL-3.0** (fichier
+[LICENSE](LICENSE)). Vous pouvez l'utiliser, le copier, le modifier et le redistribuer
+selon ses termes ; si vous diffusez une version modifiée, vous devez en fournir le code
+source sous la même licence. Il est fourni **sans aucune garantie**, y compris sur
+l'exactitude des calculs. Les composants tiers et leurs licences sont listés dans
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 ---

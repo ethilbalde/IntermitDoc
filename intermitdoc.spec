@@ -15,7 +15,7 @@ datas_tkcal, binaries_tkcal, hiddenimports_tkcal = collect_all('tkcalendar')
 datas_babel, binaries_babel, hiddenimports_babel = collect_all('babel')
 datas_svttk, binaries_svttk, hiddenimports_svttk = collect_all('sv_ttk')
 
-datas = datas_pymupdf + datas_fitz + datas_anthropic + datas_tkcal + datas_babel + datas_svttk
+datas = datas_pymupdf + datas_fitz + datas_anthropic + datas_tkcal + datas_babel + datas_svttk + [("assets/fonts", "assets/fonts")]
 binaries = binaries_pymupdf + binaries_fitz + binaries_anthropic + binaries_tkcal + binaries_babel + binaries_svttk
 hidden_imports = (
     hiddenimports_pymupdf

@@ -624,6 +624,11 @@ class DialogueBienvenue(tk.Toplevel):
                       "(qui donne aussi accès à Boost IA et à l'import agenda Google).",
                  font=("", 8), fg="#777", justify=tk.CENTER).pack(pady=(8, 4))
 
+        tk.Label(self,
+                 text="⚠ Les calculs sont des estimations : ni conseil juridique, ni décision\n"
+                      "de France Travail. Logiciel libre (AGPL-3.0) fourni sans garantie.",
+                 font=("", 8, "bold"), fg="#B26A00", justify=tk.CENTER).pack(pady=(0, 4))
+
         # ── Bouton valider ────────────────────────────────────────────────
         self.btn_ok = tk.Button(self,
                                 text="Démarrer IntermitDoc",
