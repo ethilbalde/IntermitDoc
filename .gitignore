@@ -53,3 +53,4 @@ recuperer_fichiers.py
 
 # Genere par installer_assets/generer_readme_html.py
 installer_assets/README.html
+build_log.txt
