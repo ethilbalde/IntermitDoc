@@ -37,7 +37,7 @@ Unedic (« Nombre d'HEURES effectuées », « salaire brut soumis à la contribu
 d'assurance chômage »). Chaque document déjà traité est reconnu — pas de doublon possible.
 Vous vérifiez, corrigez si besoin, puis classez d'un clic.
 
-### 2. Suivi Intermittent
+### 2. Mes droits
 Votre tableau de bord ARE :
 - **Période automatique** calculée depuis votre date anniversaire
 - **Jauge 507 h** : vos heures réelles + prévisionnelles vers le seuil de renouvellement
@@ -47,6 +47,15 @@ Votre tableau de bord ARE :
 - **Alerte seuil de rentabilité** : au-delà de 14 400 € brut (réel + prévisionnel) sur la
   période, le programme signale qu'il n'est plus rentable de déclarer en intermittent
 - **Calculer ARE & Congés Spectacle** : détail complet de l'estimation
+- **Droit d'option** : vous saisissez l'allocation journalière et les jours restants de votre
+  chômage régime général (champs vides au départ, gardés sur votre PC). La fenêtre calcule le
+  nouveau droit intermittent sur les 12 mois avant la fin du dernier contrat (heures/507, heures
+  manquantes, AJ brute/nette, date de sortie de chaque contrat = sa date de début + 12 mois) et
+  indique si l'option semble possible : 507 h et soit AJ régime général ≤ 20 €, soit nouveau
+  montant global ≥ 30 % au-dessus du reliquat. Si ce n'est pas possible, elle indique combien
+  de jours de régime général consommer, ou quel brut intermittent ajouter, avec un schéma en
+  3 barres. Simulation possible avec les prévisionnels.
+  Ce sont des estimations
 
 ### 3. Historique & Contrats futurs
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
@@ -115,7 +124,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Suivi ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime

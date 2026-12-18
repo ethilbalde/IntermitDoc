@@ -197,6 +197,143 @@ def _parser_nom_aem(nom: str) -> dict | None:
 
 
 # ---------------------------------------------------------------------------
+_ICONES_MDL2 = {
+    "droits": "\uE8EF", "analyse": "\uE898", "historique": "\uE81C",
+    "documents": "\uE8A5", "bilan": "\uE787", "revenus": "\uE8C7",
+    "scan": "\uE8B7", "employeurs": "\uE716", "parametres": "\uE713",
+    "theme": "\uE706",
+}
+_ICONES_TEXTE = {
+    "droits": "◔", "analyse": "⇩", "historique": "☰", "documents": "▤",
+    "bilan": "◫", "revenus": "€", "scan": "⇄", "employeurs": "☺",
+    "parametres": "⚙", "theme": "◐",
+}
+
+
+def _police_icones(root: tk.Misc) -> str | None:
+    """Windows icon font if installed (Win11: Fluent Icons, Win10: MDL2)."""
+    import tkinter.font as tkfont
+    familles = set(tkfont.families(root))
+    for nom in ("Segoe Fluent Icons", "Segoe MDL2 Assets"):
+        if nom in familles:
+            return nom
+    return None
+
+
+class NavigationLaterale(tk.Frame):
+    """Left sidebar replacing ttk.Notebook: one row per page, pages stacked on the right."""
+
+    LARGEUR = 240
+
+    def __init__(self, parent, conteneur: tk.Frame, on_change=None):
+        super().__init__(parent, width=self.LARGEUR)
+        self.pack_propagate(False)
+        self._conteneur = conteneur
+        self._on_change = on_change
+        self._pages: list[tuple[tk.Widget, tk.Frame]] = []
+        self._courante: tk.Widget | None = None
+        self._police_icones = _police_icones(self)
+
+        self.entete = tk.Frame(self)
+        self.entete.pack(fill=tk.X, padx=20, pady=(22, 0))
+        self.lbl_nom = tk.Label(self.entete, text="IntermitDoc", font=TH.FONT_BRAND, anchor="w")
+        self.lbl_nom.pack(anchor="w")
+        self.lbl_sous_titre = tk.Label(self.entete, text="", font=TH.FONT_SMALL, anchor="w")
+        self.lbl_sous_titre.pack(anchor="w")
+
+        self.zone_action = tk.Frame(self)
+        self.zone_action.pack(fill=tk.X, padx=20, pady=(16, 14))
+
+        self.zone_liens = tk.Frame(self)
+        self.zone_liens.pack(fill=tk.X, padx=10)
+
+        self.pied = tk.Frame(self)
+        self.pied.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=(6, 14))
+        self.separateur = tk.Frame(self, height=1)
+        self.separateur.pack(side=tk.BOTTOM, fill=tk.X, padx=20)
+        self.recolorer()
+
+    def _icone(self, cle: str) -> tuple[str, tuple]:
+        if self._police_icones:
+            return _ICONES_MDL2[cle], (self._police_icones, 11)
+        return _ICONES_TEXTE[cle], (TH.FONT_FAMILY, 11)
+
+    def _ligne(self, parent, cle: str, texte: str, commande, petite: bool = False) -> tk.Frame:
+        ligne = tk.Frame(parent, cursor="hand2")
+        ligne.pack(fill=tk.X, pady=1)
+        barre = tk.Frame(ligne, width=3)
+        barre.pack(side=tk.LEFT, fill=tk.Y)
+        glyphe, police = self._icone(cle)
+        ico = tk.Label(ligne, text=glyphe, font=police, width=2)
+        ico.pack(side=tk.LEFT, padx=(10, 6), pady=7 if petite else 9)
+        lbl = tk.Label(ligne, text=texte, font=TH.FONT_SMALL if petite else TH.FONT_NAV, anchor="w")
+        lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ligne._barre, ligne._ico, ligne._lbl, ligne._petite = barre, ico, lbl, petite
+        for w in (ligne, ico, lbl):
+            w.bind("<Button-1>", lambda _e: commande())
+            w.bind("<Enter>", lambda _e, l=ligne: self._survol(l, True))
+            w.bind("<Leave>", lambda _e, l=ligne: self._survol(l, False))
+        return ligne
+
+    def ajouter(self, page: tk.Widget, cle: str, texte: str) -> None:
+        ligne = self._ligne(self.zone_liens, cle, texte, lambda p=page: self.select(p))
+        self._pages.append((page, ligne))
+        if self._courante is None:
+            self.select(page)
+
+    def ajouter_pied(self, cle: str, texte: str, commande) -> tk.Frame:
+        return self._ligne(self.pied, cle, texte, commande, petite=True)
+
+    def select(self, page: tk.Widget | None = None):
+        """Same contract as ttk.Notebook.select(): no argument returns the current page."""
+        if page is None:
+            return self._courante
+        if page is self._courante:
+            return page
+        if self._courante is not None:
+            self._courante.pack_forget()
+        page.pack(in_=self._conteneur, fill=tk.BOTH, expand=True)
+        self._courante = page
+        self._peindre_lignes()
+        if self._on_change:
+            self._on_change()
+        return page
+
+    def _survol(self, ligne: tk.Frame, dedans: bool) -> None:
+        if any(l is ligne and p is self._courante for p, l in self._pages):
+            return
+        fond = TH.SIDEBAR_HOVER if dedans else TH.SIDEBAR
+        for w in (ligne, ligne._ico, ligne._lbl, ligne._barre):
+            w.configure(bg=fond)
+
+    def _peindre_lignes(self) -> None:
+        for page, ligne in self._pages:
+            active = page is self._courante
+            fond = TH.SIDEBAR_SEL if active else TH.SIDEBAR
+            texte = TH.TEXT_PRIMARY if active else TH.TEXT_SECONDARY
+            ligne.configure(bg=fond)
+            ligne._barre.configure(bg=TH.PRIMARY if active else fond)
+            ligne._ico.configure(bg=fond, fg=texte)
+            ligne._lbl.configure(bg=fond, fg=texte,
+                                 font=TH.FONT_NAV_ACTIVE if active else TH.FONT_NAV)
+
+    def recolorer(self) -> None:
+        """Repaint with the current palette (called after a theme switch)."""
+        fond = TH.SIDEBAR
+        for w in (self, self.entete, self.zone_action, self.zone_liens, self.pied):
+            w.configure(bg=fond)
+        self.separateur.configure(bg=TH.BORDER)
+        self.lbl_nom.configure(bg=fond, fg=TH.TEXT_PRIMARY)
+        self.lbl_sous_titre.configure(bg=fond, fg=TH.TEXT_SECONDARY)
+        for ligne in self.pied.winfo_children():
+            for w in (ligne, ligne._ico, ligne._lbl, ligne._barre):
+                w.configure(bg=fond)
+            ligne._ico.configure(fg=TH.TEXT_MUTED)
+            ligne._lbl.configure(fg=TH.TEXT_MUTED)
+        self._peindre_lignes()
+
+
+# ---------------------------------------------------------------------------
 class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
     def __init__(self):
@@ -204,10 +341,10 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         self.geometry("1300x860")
         self.minsize(900, 620)
 
-        # Apply modern theme before building any widgets
-        TH.apply_theme(self)
-
         self.cfg            = charger_config()
+
+        # Apply theme before building any widgets
+        TH.apply_theme(self, TH.nom_valide(self.cfg.get("theme")))
         self._en_traitement = False
         self._thread        = None
 
@@ -255,6 +392,10 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
                   "8+10": "Annexes 8 & 10"}
         suffix = f"  [{labels.get(annexe, '')}]" if annexe else ""
         self.title(f"IntermitDoc — Intermittent du Spectacle{suffix}")
+        if hasattr(self, "navigation"):
+            courts = {"8": "Annexe 8, technicien", "10": "Annexe 10, artiste",
+                      "8+10": "Annexes 8 et 10"}
+            self.navigation.lbl_sous_titre.configure(text=courts.get(annexe, ""))
         try:
             self.tab_suivi._maj_lbl_annexe()
             self.tab_suivi._maj_lbl_anniversaire()
@@ -278,26 +419,12 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         menu_outils.add_command(label="Creer la structure de dossiers", command=self._creer_dossiers)
 
         menu_theme = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="🎨 Thème", menu=menu_theme)
-        menu_theme.add_command(label="☀ Clair",       command=lambda: self._changer_theme("clair"))
-        menu_theme.add_command(label="◑ Medium",      command=lambda: self._changer_theme("medium"))
-        menu_theme.add_command(label="● Sombre",      command=lambda: self._changer_theme("sombre"))
-        menu_theme.add_separator()
-        menu_theme.add_command(label="🍷 Bourgogne",  command=lambda: self._changer_theme("bourgogne"))
-        menu_theme.add_command(label="💜 Violet",     command=lambda: self._changer_theme("violet"))
-        menu_theme.add_command(label="🎃 Citrouille", command=lambda: self._changer_theme("citrouille"))
-        menu_theme.add_command(label="🌊 Océan",      command=lambda: self._changer_theme("ocean"))
-        menu_theme.add_separator()
-        menu_theme.add_command(label="🩵 Tiffany",    command=lambda: self._changer_theme("tiffany"))
-        menu_theme.add_command(label="🪸 Corail",     command=lambda: self._changer_theme("corail"))
-        menu_theme.add_command(label="💚 Cyber",      command=lambda: self._changer_theme("cyber"))
-        menu_theme.add_command(label="🌿 Chypre",     command=lambda: self._changer_theme("chypre"))
-        menu_theme.add_command(label="🍋 Limon",      command=lambda: self._changer_theme("limon"))
-        menu_theme.add_command(label="🌱 Menthe",     command=lambda: self._changer_theme("menthe"))
-        menu_theme.add_command(label="🌾 Curcuma",    command=lambda: self._changer_theme("curcuma"))
-        menu_theme.add_command(label="🟢 Silver",     command=lambda: self._changer_theme("silver"))
-        menu_theme.add_command(label="🌋 Volcan",     command=lambda: self._changer_theme("volcan"))
-        menu_theme.add_command(label="🌸 Nacre",      command=lambda: self._changer_theme("nacre"))
+        menubar.add_cascade(label="Thème", menu=menu_theme)
+        self._var_theme = tk.StringVar(value=TH.theme_courant())
+        menu_theme.add_radiobutton(label="Clair", value="clair", variable=self._var_theme,
+                                   command=lambda: self._changer_theme("clair"))
+        menu_theme.add_radiobutton(label="Sombre", value="sombre", variable=self._var_theme,
+                                   command=lambda: self._changer_theme("sombre"))
 
         menu_aide = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="Aide", menu=menu_aide)
@@ -308,6 +435,16 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
     def _changer_theme(self, nom: str) -> None:
         TH.appliquer_theme(self, nom)
+        self._var_theme.set(TH.theme_courant())
+        self.navigation.recolorer()
+        self._bordure_nav.configure(bg=TH.BORDER)
+        self.cfg["theme"] = TH.theme_courant()
+        sauvegarder_config(self.cfg)
+        messagebox.showinfo(
+            "Thème",
+            "Thème enregistré. Relancez IntermitDoc pour l'appliquer "
+            "à tous les onglets.",
+            parent=self)
 
     def _ouvrir_mises_a_jour(self):
         FenetreMisesAJour(self)
@@ -316,50 +453,53 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         DialogueSauvegarde(self, self.cfg)
 
     def _construire_interface(self):
-        self.notebook = ttk.Notebook(self)
-        self.notebook.pack(fill=tk.BOTH, expand=True, padx=0, pady=0)
+        self._contenu = tk.Frame(self)
+        self.navigation = NavigationLaterale(self, self._contenu,
+                                             on_change=self._on_changement_onglet)
+        self.navigation.pack(side=tk.LEFT, fill=tk.Y)
+        self._bordure_nav = tk.Frame(self, width=1, bg=TH.BORDER)
+        self._bordure_nav.pack(side=tk.LEFT, fill=tk.Y)
+        self._contenu.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        # Kept under the old name: pages are still children of this container
+        self.notebook = self._contenu
 
-        # ---- Tab 1 : Analyse ----
-        self.tab_analyse = tk.Frame(self.notebook)
-        self.notebook.add(self.tab_analyse, text="  Analyser & Classer  ")
+        TH.bouton(self.navigation.zone_action, "+  Analyser des PDF",
+                  command=self._action_analyser, principal=True).pack(fill=tk.X)
+
+        self.tab_suivi = OngletSuivi(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_analyse = tk.Frame(self._contenu)
         self._construire_onglet_analyse(self.tab_analyse)
+        self.tab_historique = OngletHistorique(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_documents = OngletDocuments(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_recap = OngletRecap(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_revenus = OngletRevenus(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_scan = OngletScan(self._contenu, cfg_getter=lambda: self.cfg)
+        self.tab_employeurs = OngletEmployeurs(self._contenu)
 
-        # ---- Tab 2 : Suivi Intermittent ----
-        self.tab_suivi = OngletSuivi(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_suivi, text="  Suivi Intermittent  ")
+        nav = self.navigation
+        nav.ajouter(self.tab_analyse, "analyse", "Analyser & classer")
+        nav.ajouter(self.tab_suivi, "droits", "Mes droits")
+        nav.ajouter(self.tab_historique, "historique", "Historique & contrats")
+        nav.ajouter(self.tab_documents, "documents", "Documents")
+        nav.ajouter(self.tab_recap, "bilan", "Bilan par période")
+        nav.ajouter(self.tab_revenus, "revenus", "Revenus")
+        nav.ajouter(self.tab_scan, "scan", "Scan & déplacement")
+        nav.ajouter(self.tab_employeurs, "employeurs", "Employeurs")
+        nav.ajouter_pied("parametres", "Paramètres", self._ouvrir_parametres)
+        nav.ajouter_pied("theme", "Thème clair / sombre", self._basculer_theme)
+        nav.recolorer()
 
-        # ---- Tab 3 : Historique ----
-        self.tab_historique = OngletHistorique(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_historique, text="  Historique & Contrats futurs  ")
+    def _action_analyser(self):
+        self.navigation.select(self.tab_analyse)
+        self._choisir_fichier()
 
-        # ---- Tab 3b : Documents ----
-        self.tab_documents = OngletDocuments(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_documents, text="  📄 Documents  ")
-
-        # ---- Tab 4 : Récapitulatif ----
-        self.tab_recap = OngletRecap(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_recap, text="  Bilan par période  ")
-
-        # ---- Tab 5 : Revenus ----
-        self.tab_revenus = OngletRevenus(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_revenus, text="  💰 Revenus  ")
-
-        # ---- Tab 6 : Scan & Déplacement ----
-        self.tab_scan = OngletScan(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_scan, text="  Scan & Déplacement  ")
-
-        # ---- Tab 7 : Employeurs ----
-        self.tab_employeurs = OngletEmployeurs(self.notebook)
-        self.notebook.add(self.tab_employeurs, text="  Employeurs  ")
-
-        # Auto-refresh Suivi / Récap when their tab is selected
-        self.notebook.bind("<<NotebookTabChanged>>", self._on_changement_onglet)
+    def _basculer_theme(self):
+        self._changer_theme("clair" if TH.theme_courant() == "sombre" else "sombre")
 
     def _on_changement_onglet(self, _event=None):
         """Refresh contract data when Suivi or Récap tab becomes visible."""
-        try:
-            onglet = self.notebook.nametowidget(self.notebook.select())
-        except (tk.TclError, KeyError):
+        onglet = self.navigation.select()
+        if onglet is None:
             return
         # Skip auto-refresh when no folder is configured (avoids warning popup)
         if not self.cfg.get("dossier_base", "").strip():

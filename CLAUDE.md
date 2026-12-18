@@ -30,13 +30,13 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `are.py` — valeurs officielles ARE (AJ min, plafond, SMIC, seuils CSG…) et calculs purs (AJ A+B+C, SJM, net, franchises), sans tkinter ; vérifiées en déc. 2026, à revoir à chaque revalorisation (1er juillet) et SMIC (1er janvier) ; rappel annuel au démarrage (`FenetrePrincipale._verifier_rappel_annuel`, clé config `rappel_annuel_annee`, réglage `taux_csg`)
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
-- `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (99 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `theme.py` — tokens couleur, palettes clair/sombre (style chaleureux), composants arrondis, `apply_theme()` + `appliquer_theme()`
+- `tests/` — suite pytest (114 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 
 1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
-2. **Suivi Intermittent** — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, heures glissantes, alerte seuil 14 400€
+2. **Mes droits** (ex-Suivi Intermittent, renommé 2026-12-18) — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, alerte seuil 14 400€ ; bouton « Droit d'option » → `DialogueDroitOption` : reliquat régime général saisi (clés config `rg_aj`, `rg_jours`, vides par défaut) vs nouveau droit intermittent sur la fenêtre glissante (12 mois avant la fin du dernier contrat) ; calculs purs dans `are.fenetre_reference`, `prochaine_sortie`, `meilleure_aj`, `droit_option`, `jours_general_a_consommer`, `brut_manquant_option` (pistes si refus + schéma 3 barres ; 507 h + AJ RG ≤ 20 € ou montant global ≥ +30 %, hypothèse AJ × 365 j)
 3. **Historique & Contrats futurs** — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
 4. **Documents** — `onglet_documents.py` / `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
 4b. **Bilan par période** — `onglet_recap.py` / `OngletRecap` — tableau tous documents + prévisionnels par période ARE
@@ -44,17 +44,19 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 6. **Scan & Déplacement** — `onglet_scan.py` / `OngletScan` — scan dossier et déplacement en masse
 7. **Employeurs** — `onglet_employeurs.py` / `OngletEmployeurs` — CRUD liste employeurs
 
-Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — jugé non fonctionnel/confus par l'utilisateur (scannait un seul dossier mensuel, pas le dossier de base). L'estimation ARE (formule A+B+C) reste accessible depuis Suivi Intermittent → "Calculer ARE & Congés Spectacle".
+Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — jugé non fonctionnel/confus par l'utilisateur (scannait un seul dossier mensuel, pas le dossier de base). L'estimation ARE (formule A+B+C) reste accessible depuis Mes droits → "Calculer ARE & Congés Spectacle".
 
 ## Système de thèmes (theme.py)
 
-- 3 palettes : `"clair"` (blanc), `"medium"` (gris Tkinter classique), `"sombre"` (fond #2B2B2B)
-- `apply_theme(root)` — init au démarrage, avant toute création de widget
-- `appliquer_theme(root, nom)` — bascule à chaud (met à jour constantes globales + ttk Style + widgets existants)
-- `theme_courant()` — retourne le nom de la palette active
-- Menu **🎨 Thème** dans la barre de menus (☀ Clair / ◑ Medium / ● Sombre)
+- Style « chaleureux » choisi par Florent le 18/12/2026 : fond crème, barre latérale beige, accent doré, titres en serif (Instrument Serif embarquée dans `assets/fonts/`, repli Georgia). 2 palettes seulement : `"clair"` et `"sombre"` (les anciennes 19 palettes ont été retirées ; un nom inconnu en config retombe sur `"clair"` via `nom_valide`)
+- Thème mémorisé dans `config["theme"]`, appliqué au démarrage par `apply_theme(root, nom)` avant toute création de widget ; `appliquer_theme(root, nom)` bascule à chaud (les couleurs codées en dur dans les onglets ne suivent qu'au redémarrage)
+- TOUTES les constantes couleur (`TH.PRIMARY`, `TH.SUCCESS`, `TH.ROW_AEM`, `TH.BTN_SUCCESS`…) dépendent du thème : les lire au moment de créer le widget, jamais de hex en dur dans `ui/`
+- Composants : `TH.Bouton` / `TH.bouton(..., principal=True)` (bouton arrondi dessiné sur Canvas, un seul principal doré par écran), `TH.Carte` (carte arrondie, contenu dans `.inner`), `TH.titre_page`, polices `FONT_TITLE` / `FONT_SECTION` (serif)
+- sv_ttk dessine toujours les widgets ttk (tableaux, champs, listes) ; il repeint tout en gris sur `<<ThemeChanged>>` (événement différé) → `_surveiller_theme_sv` réapplique la palette juste après
+- Barre de titre sombre sous Windows via `DwmSetWindowAttribute` (ctypes, sans dépendance)
+- Navigation : colonne à gauche `NavigationLaterale` (ui/fenetre_principale.py) à la place du `ttk.Notebook` ; `self.navigation.select(page)` / `select()` sans argument renvoie la page courante ; `self.notebook` reste un alias du conteneur des pages
 - **Performance** : option_add utilise des sélecteurs de classe précis (`*Frame`, `*Label`, etc.) — jamais le wildcard `*`
-- Les constantes couleur (`TH.SURFACE`, `TH.TEXT_PRIMARY`, etc.) sont des variables globales mises à jour à chaque changement de thème
+- `tk.LabelFrame` a pour classe Tk `Labelframe` (pas `LabelFrame`) : les deux sont ciblées dans `option_add` et `_recolorer_widgets`
 
 ## Contrats prévisionnels (previsionnel.py)
 
