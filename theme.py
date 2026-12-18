@@ -38,6 +38,7 @@ _PALETTES: dict[str, dict] = {
         "BTN_SURFACE":    "#FFFDF9",
         "BTN_HOVER":      "#F1ECE2",
         "BTN_FG":         "#23211C",
+        "TRACK":          "#ECE6DA",
         "SIDEBAR":        "#EFE8DC",
         "SIDEBAR_HOVER":  "#E9E1D3",
         "SIDEBAR_SEL":    "#E4DCCD",
@@ -87,6 +88,7 @@ _PALETTES: dict[str, dict] = {
         "BTN_SURFACE":    "#2B2721",
         "BTN_HOVER":      "#3A342B",
         "BTN_FG":         "#F1EBE0",
+        "TRACK":          "#3E382E",
         "SIDEBAR":        "#27231D",
         "SIDEBAR_HOVER":  "#312C25",
         "SIDEBAR_SEL":    "#3A342B",
@@ -142,7 +144,7 @@ def nom_valide(nom) -> str:
 SURFACE = SURFACE_SUBTLE = CARD = BORDER = ""
 TEXT_PRIMARY = TEXT_SECONDARY = TEXT_MUTED = TEXT_DISABLED = ""
 BTN_SURFACE = BTN_HOVER = BTN_FG = ""
-SIDEBAR = SIDEBAR_HOVER = SIDEBAR_SEL = ""
+SIDEBAR = SIDEBAR_HOVER = SIDEBAR_SEL = TRACK = ""
 PRIMARY = PRIMARY_DARK = PRIMARY_DARKER = PRIMARY_LIGHT = ON_PRIMARY = ""
 STRONG = ON_STRONG = ""
 SUCCESS = SUCCESS_LIGHT = SUCCESS_MED = ""
@@ -195,8 +197,9 @@ FONT_SMALL      = (FONT_FAMILY, 9)
 FONT_BODY       = (FONT_FAMILY, 10)
 FONT_LABEL      = (FONT_FAMILY, 10, "bold")
 FONT_HEADING    = (FONT_FAMILY, 12, "bold")
+FONT_HEADING_LIGHT = (FONT_FAMILY, 12)
 FONT_TITLE      = (FONT_SERIF, 28)
-FONT_KPI_VALUE  = (FONT_FAMILY, 18, "bold")
+FONT_KPI_VALUE  = (FONT_FAMILY, 20, "bold")
 FONT_KPI_LABEL  = (FONT_FAMILY, 9)
 FONT_DISPLAY    = (FONT_FAMILY, 30, "bold")
 FONT_NAV        = (FONT_FAMILY, 10)

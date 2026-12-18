@@ -18,19 +18,12 @@ from ui.commun import (
     DialogueRapport,
 )
 
-# Text accents: (light themes, dark theme) — dark text is unreadable on #2B2B2B
-_ACCENTS = {
-    "vert":   ("#2E7D32", "#81C784"),
-    "rouge":  ("#C62828", "#EF9A9A"),
-    "orange": ("#E65100", "#FFB74D"),
-    "violet": ("#7B1FA2", "#CE93D8"),
-    "bleu":   ("#1565C0", "#64B5F6"),
-    "sarcelle": ("#00695C", "#4DB6AC"),
-}
-
-
 def _accent(nom: str) -> str:
-    return _ACCENTS[nom][TH.theme_courant() == "sombre"]
+    """Text accent colour from the current theme palette (readable in light and dark)."""
+    return {
+        "vert": TH.SUCCESS, "rouge": TH.DANGER, "orange": TH.WARNING,
+        "violet": TH.PURPLE_MED, "bleu": TH.PRIMARY_DARK, "sarcelle": TH.SUCCESS,
+    }[nom]
 
 
 def _prevs_en_docs(prevs: list) -> list:
@@ -312,244 +305,199 @@ class OngletSuivi(tk.Frame):
     # ---- Construction -------------------------------------------------------
 
     def _construire(self):
-        # ── Barre du haut : dossier + période ──────────────────────────────
-        frame_top = tk.LabelFrame(self, text="Source & Période", padx=8, pady=6)
-        frame_top.pack(fill=tk.X, padx=10, pady=(8, 4))
-
-        # Dossier
-        row1 = tk.Frame(frame_top)
-        row1.pack(fill=tk.X, pady=2)
-        tk.Label(row1, text="Dossier :", width=10, anchor="w").pack(side=tk.LEFT)
-        self.var_dossier = tk.StringVar()
-        tk.Entry(row1, textvariable=self.var_dossier, width=55).pack(
-            side=tk.LEFT, padx=4, fill=tk.X, expand=True)
-        tk.Button(row1, text="Parcourir...",
-                  command=self._choisir_dossier).pack(side=tk.LEFT, padx=2)
-        tk.Button(row1, text="Actualiser",
-                  command=self._actualiser,
-                  bg="#1976D2", fg="white").pack(side=tk.LEFT, padx=2)
-
-        # Date anniversaire (ligne 2)
-        row2 = tk.Frame(frame_top)
-        row2.pack(fill=tk.X, pady=2)
-        tk.Label(row2, text="Date anniv. :", width=10, anchor="w").pack(side=tk.LEFT)
         cfg_init = self._cfg_getter()
+        today = _date_today.today()
+        # Inputs live in the "Changer de période…" dialog; the variables stay here
+        self.var_dossier = tk.StringVar()
         self.var_date_ann_suivi = tk.StringVar(value=cfg_init.get("date_anniversaire", ""))
-        entry_ann = tk.Entry(row2, textvariable=self.var_date_ann_suivi, width=8)
-        entry_ann.pack(side=tk.LEFT, padx=4)
-        tk.Label(row2, text="(JJ/MM)", fg="#888", font=("", 8)).pack(side=tk.LEFT)
-        tk.Button(row2, text="Appliquer date",
-                  command=self._appliquer_date_ann,
-                  bg="#4CAF50", fg="white", padx=6).pack(side=tk.LEFT, padx=8)
-        tk.Label(row2, text="→ la période commence le lendemain de cette date",
-                 fg="#888", font=("", 8)).pack(side=tk.LEFT)
+        self.var_date_debut = tk.StringVar(value=str(today.replace(year=today.year - 1)))
+        self.var_date_fin = tk.StringVar(value=str(today))
 
-        # Période manuelle (ligne 3)
-        row3 = tk.Frame(frame_top)
-        row3.pack(fill=tk.X, pady=2)
-        tk.Label(row3, text="Période :", width=10, anchor="w").pack(side=tk.LEFT)
-        today     = _date_today.today()
-        an_pass   = today.replace(year=today.year - 1)
-        self.var_date_debut = tk.StringVar(value=str(an_pass))
-        self.var_date_fin   = tk.StringVar(value=str(today))
-        tk.Label(row3, text="du").pack(side=tk.LEFT)
-        tk.Entry(row3, textvariable=self.var_date_debut, width=12).pack(side=tk.LEFT, padx=4)
-        tk.Label(row3, text="au").pack(side=tk.LEFT)
-        tk.Entry(row3, textvariable=self.var_date_fin, width=12).pack(side=tk.LEFT, padx=4)
-        tk.Button(row3, text="Appliquer",
-                  command=self._recalculer,
-                  bg="#F57C00", fg="white").pack(side=tk.LEFT, padx=6)
-        tk.Label(row3, text="(format YYYY-MM-DD)", fg="#888", font=("", 8)).pack(side=tk.LEFT)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        # ── Bandeau annexe ────────────────────────────────────────────────
-        self._lbl_annexe = tk.Label(self, text="", font=("", 9, "bold"),
-                                     fg="white", pady=3, anchor="center")
-        self._lbl_annexe.pack(fill=tk.X, padx=10, pady=(0, 2))
-        self._maj_lbl_annexe()
+        # ── En-tête : titre + période + actions ───────────────────────────
+        entete = tk.Frame(page, bg=TH.SURFACE)
+        entete.pack(fill=tk.X)
+        gauche = tk.Frame(entete, bg=TH.SURFACE)
+        gauche.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        tk.Label(gauche, text="Mes droits", font=TH.FONT_TITLE, bg=TH.SURFACE,
+                 fg=TH.TEXT_PRIMARY, anchor="w").pack(anchor="w")
+        self._lbl_periode = tk.Label(gauche, text="", font=TH.FONT_BASE, bg=TH.SURFACE,
+                                     fg=TH.TEXT_SECONDARY, anchor="w", justify=tk.LEFT)
+        self._lbl_periode.pack(anchor="w")
+        # Kept for fenetre_principale._maj_titre(): urgency / annexe warnings
+        self._lbl_anniversaire = tk.Label(gauche, text="", font=TH.FONT_LABEL,
+                                          bg=TH.SURFACE, anchor="w")
+        self._lbl_annexe = tk.Label(gauche, text="", font=TH.FONT_LABEL,
+                                    bg=TH.SURFACE, fg=TH.DANGER, anchor="w")
 
-        # ── Bandeau date anniversaire ──────────────────────────────────────
-        self._lbl_anniversaire = tk.Label(self, text="", font=("", 9),
-                                           fg="white", pady=3, anchor="center",
-                                           cursor="hand2")
-        self._lbl_anniversaire.pack(fill=tk.X, padx=10, pady=(0, 4))
-        self._maj_lbl_anniversaire()
+        droite = tk.Frame(entete, bg=TH.SURFACE)
+        droite.pack(side=tk.RIGHT, anchor="n", pady=(8, 0))
+        TH.Bouton(droite, "Actualiser", self._actualiser, variante="fort").pack(side=tk.RIGHT)
+        TH.Bouton(droite, "Changer de période…", self._ouvrir_periode).pack(
+            side=tk.RIGHT, padx=(0, 10))
 
-        # ── Zone tableau de bord (2 cartes côte à côte) ───────────────────
-        frame_dash = tk.Frame(self)
-        frame_dash.pack(fill=tk.X, padx=10, pady=4)
+        # ── Carte principale : heures ─────────────────────────────────────
+        hero = TH.Carte(page, padding=22)
+        hero.pack(fill=tk.X, pady=(18, 14))
+        h = hero.inner
+        ligne_titre = tk.Frame(h, bg=TH.CARD)
+        ligne_titre.pack(fill=tk.X)
+        tk.Label(ligne_titre, text="Heures sur la période", font=TH.FONT_SECTION,
+                 bg=TH.CARD, fg=TH.TEXT_PRIMARY).pack(side=tk.LEFT)
+        self.lbl_statut = tk.Label(ligne_titre, text="", font=TH.FONT_LABEL, padx=10, pady=3)
+        self.lbl_statut.pack(side=tk.RIGHT)
 
-        # Carte gauche : progression + prévisionnel
-        self._carte_507 = tk.LabelFrame(frame_dash, text="Progression & Prévisionnel",
-                                         padx=10, pady=8, width=310)
-        self._carte_507.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
-        self._carte_507.pack_propagate(False)
+        ligne_total = tk.Frame(h, bg=TH.CARD)
+        ligne_total.pack(fill=tk.X, pady=(4, 0))
+        self._lbl_heures = tk.Label(ligne_total, text="— h", font=TH.FONT_DISPLAY,
+                                    bg=TH.CARD, fg=TH.TEXT_PRIMARY)
+        self._lbl_heures.pack(side=tk.LEFT)
+        tk.Label(ligne_total, text="  sur 507 h nécessaires", font=TH.FONT_HEADING_LIGHT,
+                 bg=TH.CARD, fg=TH.TEXT_SECONDARY).pack(side=tk.LEFT, anchor="s", pady=(0, 9))
 
-        self.lbl_statut = tk.Label(self._carte_507, text="—", fg="white",
-                                    font=("", 11, "bold"), pady=5)
-        self.lbl_statut.pack(fill=tk.X, pady=(0, 4))
-
-        self._canvas_barre = tk.Canvas(self._carte_507, height=150,
-                                        bg=TH.SURFACE, highlightthickness=0)
-        self._canvas_barre.pack(fill=tk.X, pady=(0, 2))
+        self._canvas_barre = tk.Canvas(h, height=56, bg=TH.CARD, highlightthickness=0)
+        self._canvas_barre.pack(fill=tk.X, pady=(8, 0))
         self._canvas_barre.bind("<Configure>", lambda _e: self._stats and self._afficher_barre())
-        self._carte_507.bind("<Configure>", self._ajuster_retour_ligne)
 
-        self.lbl_progression = tk.Label(self._carte_507, text="",
-                                         font=("", 9), fg="#555", wraplength=280)
-        self.lbl_progression.pack(pady=0)
+        self.lbl_progression = tk.Label(h, text="", font=TH.FONT_BASE, bg=TH.CARD,
+                                        anchor="w", justify=tk.LEFT)
+        self.lbl_progression.pack(fill=tk.X)
+        self.lbl_employeurs = tk.Label(h, text="", font=TH.FONT_SMALL, bg=TH.CARD,
+                                       fg=TH.TEXT_MUTED, anchor="w", justify=tk.LEFT)
+        self.lbl_employeurs.pack(fill=tk.X, pady=(2, 0))
+        h.bind("<Configure>", self._ajuster_retour_ligne)
 
-        self.lbl_employeurs = tk.Label(self._carte_507, text="",
-                                        font=("", 9), fg="#555", wraplength=280)
-        self.lbl_employeurs.pack(pady=1)
-
-        self.lbl_alerte_salaire = tk.Label(self._carte_507, text="",
-                                            font=("", 9, "bold"), fg="#C62828",
-                                            wraplength=280, justify="left")
-        self.lbl_alerte_salaire.pack(pady=(2, 0))
-
-        # Bouton + Prévisionnel
-        tk.Button(self._carte_507, text="+ Ajouter un contrat prévisionnel",
-                  command=self._ajouter_previsionnel,
-                  bg="#7B1FA2", fg="white", pady=3).pack(pady=(4, 2))
-
-        # Carte droite : KPI tiles (2-column grid)
-        self._carte_chiffres = tk.LabelFrame(frame_dash, text="  Indicateurs  ",
-                                              padx=8, pady=6, width=300)
-        self._carte_chiffres.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(5, 0))
-        self._carte_chiffres.pack_propagate(False)
-
+        # ── 4 chiffres clés ───────────────────────────────────────────────
+        rangee = tk.Frame(page, bg=TH.SURFACE)
+        rangee.pack(fill=tk.X)
         self._labels_chiffres = {}
         self._labels_prev = {}
-        self._accents_chiffres = {}
-
-        # KPI definition: key, label, color, col, row
         kpi_defs = [
-            ("heures",    "Heures travaillées", "bleu",   0, 0),
-            ("manquantes","Heures manquantes",  "rouge",  1, 0),
-            ("salaire",   "Salaire brut",       "vert",   0, 1),
-            ("sjr",       "SJR estimé",         "violet", 1, 1),
-            ("aj",        "Allocation / jour (brut, estimation)", "orange", 0, 2),
-            ("mois",      "Allocation sur 30 j (brut, estimation)", "vert", 1, 2),
+            ("salaire", "Salaire brut"),
+            ("sjr",     "Salaire journalier de réf."),
+            ("aj",      "Allocation par jour"),
+            ("mois",    "Allocation sur 30 jours"),
         ]
-
-        for key, titre, color, col, tile_row in kpi_defs:
-            tile = tk.Frame(self._carte_chiffres,
-                            relief=tk.GROOVE, bd=1,
-                            padx=8, pady=6)
-            tile.grid(row=tile_row, column=col,
-                      padx=4, pady=4, sticky="nsew")
-            self._carte_chiffres.grid_columnconfigure(col, weight=1)
-
-            lbl_val = tk.Label(tile, text="—",
-                               font=TH.FONT_KPI_VALUE, fg=_accent(color), anchor="center")
-            lbl_val.pack(fill=tk.X)
-
-            lbl_prev = tk.Label(tile, text="", font=("", 8), fg=_accent("violet"), anchor="center")
-            lbl_prev.pack(fill=tk.X)
-
-            tk.Label(tile, text=titre,
-                     font=TH.FONT_KPI_LABEL,
-                     fg=TH.TEXT_MUTED, anchor="center").pack(fill=tk.X)
-
+        for col, (key, titre) in enumerate(kpi_defs):
+            carte = TH.Carte(rangee, padding=18)
+            carte.grid(row=0, column=col, sticky="new", padx=(0 if col == 0 else 14, 0))
+            rangee.grid_columnconfigure(col, weight=1, uniform="kpi")
+            c = carte.inner
+            tk.Label(c, text=titre, font=TH.FONT_SMALL, bg=TH.CARD,
+                     fg=TH.TEXT_SECONDARY, anchor="w").pack(anchor="w")
+            lbl_val = tk.Label(c, text="—", font=TH.FONT_KPI_VALUE, bg=TH.CARD,
+                               fg=TH.TEXT_PRIMARY, anchor="w")
+            lbl_val.pack(anchor="w", pady=(4, 2))
+            lbl_prev = tk.Label(c, text="", font=TH.FONT_SMALL, bg=TH.CARD,
+                                fg=TH.TEXT_MUTED, anchor="w")
+            lbl_prev.pack(anchor="w")
             self._labels_chiffres[key] = lbl_val
             self._labels_prev[key] = lbl_prev
-            self._accents_chiffres[key] = color
 
-        # ── Barre du bas : bouton export ───────────────────────────────────
-        frame_bas = tk.Frame(self, pady=6)
-        frame_bas.pack(fill=tk.X, padx=10)
+        # ── Salaire brut vs seuil 14 400 € ────────────────────────────────
+        carte_sal = TH.Carte(page, padding=18)
+        carte_sal.pack(fill=tk.X, pady=(14, 0))
+        s = carte_sal.inner
+        ligne_sal = tk.Frame(s, bg=TH.CARD)
+        ligne_sal.pack(fill=tk.X)
+        tk.Label(ligne_sal, text="Salaire brut sur la période", font=TH.FONT_LABEL,
+                 bg=TH.CARD, fg=TH.TEXT_PRIMARY).pack(side=tk.LEFT)
+        self._lbl_salaire_seuil = tk.Label(ligne_sal, text="", font=TH.FONT_BASE,
+                                           bg=TH.CARD, fg=TH.TEXT_SECONDARY)
+        self._lbl_salaire_seuil.pack(side=tk.RIGHT)
+        self._canvas_salaire = tk.Canvas(s, height=18, bg=TH.CARD, highlightthickness=0)
+        self._canvas_salaire.pack(fill=tk.X, pady=(8, 0))
+        self._canvas_salaire.bind("<Configure>",
+                                  lambda _e: self._stats and self._afficher_barre())
+        self.lbl_alerte_salaire = tk.Label(s, text="", font=TH.FONT_LABEL, bg=TH.CARD,
+                                           anchor="w", justify=tk.LEFT)
+        self.lbl_alerte_salaire.pack(fill=tk.X)
 
-        tk.Button(frame_bas, text="Exporter PDF bilan",
-                  command=self._exporter_pdf,
-                  bg="#1976D2", fg="white",
-                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+        # ── Aller plus loin ───────────────────────────────────────────────
+        tk.Label(page, text="Aller plus loin", font=TH.FONT_SECTION, bg=TH.SURFACE,
+                 fg=TH.TEXT_PRIMARY).pack(anchor="w", pady=(20, 8))
+        actions = tk.Frame(page, bg=TH.SURFACE)
+        actions.pack(anchor="w")
+        for texte, commande in (
+                ("Calculer l'ARE et les congés spectacle", self._ouvrir_calcul_are),
+                ("Droit d'option", self._ouvrir_droit_option),
+                ("+ Contrat prévisionnel", self._ajouter_previsionnel),
+                ("Exporter le bilan en PDF", self._exporter_pdf)):
+            TH.Bouton(actions, texte, commande).pack(side=tk.LEFT, padx=(0, 10))
 
-        tk.Button(frame_bas, text="Calculer ARE & Congés Spectacle",
-                  command=self._ouvrir_calcul_are,
-                  bg="#E65100", fg="white",
-                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+        pied = tk.Frame(page, bg=TH.SURFACE)
+        pied.pack(fill=tk.X, pady=(14, 0))
+        tk.Label(pied, text="Montants estimés. Seul France Travail calcule vos droits exacts.",
+                 font=TH.FONT_SMALL, bg=TH.SURFACE, fg=TH.TEXT_MUTED).pack(side=tk.LEFT)
+        self.lbl_bas = tk.Label(pied, text="", font=TH.FONT_SMALL, bg=TH.SURFACE,
+                                fg=TH.TEXT_MUTED)
+        self.lbl_bas.pack(side=tk.RIGHT)
 
-        tk.Button(frame_bas, text="Droit d'option",
-                  command=self._ouvrir_droit_option,
-                  bg="#00695C", fg="white",
-                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+        self._maj_lbl_annexe()
+        self._maj_lbl_anniversaire()
 
-        self.lbl_bas = tk.Label(frame_bas, text="",
-                                 font=("", 9), fg="#555")
-        self.lbl_bas.pack(side=tk.LEFT, padx=10)
-
-        tk.Label(frame_bas,
-                 text="⚠  SJR et allocation sont des estimations — seul France Travail calcule vos droits exacts.",
-                 font=("", 8), fg="#B71C1C", wraplength=460, justify=tk.LEFT).pack(
-            side=tk.RIGHT, padx=4)
+    def _ouvrir_periode(self):
+        DialoguePeriode(self)
 
     # ---- Logique ------------------------------------------------------------
 
     def _maj_lbl_annexe(self):
-        """Met à jour le bandeau d'annexe selon la config."""
-        cfg = self._cfg_getter()
-        annexe = cfg.get("annexe", "")
-        infos = {
-            "8":    ("Annexe 8 — Technicien du spectacle", "#1565C0"),
-            "10":   ("Annexe 10 — Artiste du spectacle",   "#6A1B9A"),
-            "8+10": ("Annexes 8 & 10 — Technicien + Artiste", "#2E7D32"),
-        }
-        if annexe in infos:
-            texte, couleur = infos[annexe]
-            self._lbl_annexe.config(text=texte, bg=couleur)
-        else:
-            self._lbl_annexe.config(
-                text="Annexe non définie — allez dans Outils → Paramètres",
-                bg="#B71C1C")
+        """Show a warning line only when the annexe is not configured."""
+        annexe = self._cfg_getter().get("annexe", "")
+        if annexe in ("8", "10", "8+10"):
+            self._lbl_annexe.config(text="")
+            self._lbl_annexe.pack_forget()
+            return
+        self._lbl_annexe.config(text="Annexe non définie : allez dans Outils → Paramètres")
+        self._lbl_annexe.pack(anchor="w", pady=(2, 0))
 
     def _maj_lbl_anniversaire(self, heures: float = -1):
-        """Calcule et affiche le compte à rebours avant la date anniversaire.
-        La couleur reflète l'état des heures : rouge <507h, bleu ≥507h, vert ≥720h.
-        heures=-1 signifie 'inconnu' (init avant le premier calcul).
-        """
+        """Period line + countdown to the anniversary date (urgent below 30 days)."""
         from datetime import date as _d
-        cfg = self._cfg_getter()
-        date_ann_str = cfg.get("date_anniversaire", "").strip()  # format JJ/MM
+        periode = self._texte_periode()
+        date_ann_str = self._cfg_getter().get("date_anniversaire", "").strip()
+        urgence, couleur = "", TH.TEXT_SECONDARY
         if not date_ann_str:
-            self._lbl_anniversaire.config(
-                text="Date anniversaire non définie — configurez-la dans Paramètres",
-                bg="#757575")
-            return
-
-        # Couleur selon état des heures
-        if heures < 0:
-            heures = getattr(self, "_stats", {}).get("total_heures", -1)
-        if heures >= 720:
-            couleur_h = "#2E7D32"   # vert
-        elif heures >= 507:
-            couleur_h = "#1565C0"   # bleu
+            suite = "Date anniversaire non définie (Changer de période…)."
         else:
-            couleur_h = "#B71C1C"   # rouge
+            try:
+                jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
+                today = _d.today()
+                ann = _d(today.year, mois, jour)
+                if ann <= today:   # the period starts the day after the anniversary
+                    ann = _d(today.year + 1, mois, jour)
+                jours = (ann - today).days
+                suite = f"Date anniversaire le {ann.strftime('%d/%m/%Y')}, dans {jours} jours."
+                if jours == 0:
+                    urgence, couleur = "Date anniversaire aujourd'hui : contactez France Travail.", TH.DANGER
+                elif jours <= 7:
+                    urgence, couleur = f"Date anniversaire dans {jours} jour(s) : urgent.", TH.DANGER
+                elif jours <= 30:
+                    urgence, couleur = f"Date anniversaire dans {jours} jours : vérifiez vos droits.", TH.WARNING
+            except (ValueError, IndexError):
+                suite = "Date anniversaire invalide (format attendu : JJ/MM)."
+        self._lbl_periode.config(text=f"{periode} {suite}".strip())
+        self._lbl_anniversaire.config(text=urgence, fg=couleur)
+        if urgence:
+            self._lbl_anniversaire.pack(anchor="w", pady=(2, 0))
+        else:
+            self._lbl_anniversaire.pack_forget()
 
+    def _texte_periode(self) -> str:
+        from datetime import date as _d
+        mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+                "août", "septembre", "octobre", "novembre", "décembre"]
         try:
-            jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
-            today = _d.today()
-            ann = _d(today.year, mois, jour)
-            if ann <= today:   # <= car le lendemain de la date anniv démarre la période
-                ann = _d(today.year + 1, mois, jour)
-            jours_restants = (ann - today).days
+            d1 = _d.fromisoformat(self.var_date_debut.get().strip())
+            d2 = _d.fromisoformat(self.var_date_fin.get().strip())
+        except ValueError:
+            return ""
 
-            if jours_restants == 0:
-                txt = "⚠  Date anniversaire AUJOURD'HUI — Contactez France Travail maintenant !"
-            elif jours_restants <= 7:
-                txt = f"⚠  Date anniversaire dans {jours_restants} jour(s) — {ann.strftime('%d/%m/%Y')} — Urgence !"
-            elif jours_restants <= 30:
-                txt = f"⚠  Date anniversaire dans {jours_restants} jours — {ann.strftime('%d/%m/%Y')} — Vérifiez vos droits"
-            elif jours_restants <= 60:
-                txt = f"Date anniversaire dans {jours_restants} jours — {ann.strftime('%d/%m/%Y')}"
-            else:
-                txt = f"Date anniversaire : {ann.strftime('%d/%m/%Y')}  ({jours_restants} jours)"
-
-            self._lbl_anniversaire.config(text=txt, bg=couleur_h)
-        except Exception:
-            self._lbl_anniversaire.config(
-                text="Date anniversaire invalide (format attendu : JJ/MM)",
-                bg="#757575")
+        def fr(d):
+            return f"{d.day} {mois[d.month - 1]} {d.year}"
+        return f"Période du {fr(d1)} au {fr(d2)}."
 
     def _appliquer_date_ann(self):
         """Sauvegarde la date anniversaire depuis le champ Suivi et recalcule."""
@@ -677,19 +625,25 @@ class OngletSuivi(tk.Frame):
             pass
 
     def _ajuster_retour_ligne(self, event):
-        largeur = max(200, event.width - 30)
+        largeur = max(200, event.width - 10)
         for lbl in (self.lbl_progression, self.lbl_employeurs, self.lbl_alerte_salaire):
             lbl.config(wraplength=largeur)
 
-    def _afficher_barre(self):
-        """Two gauges (hours towards 507/720 h, gross pay towards 14 400 EUR):
-        actual in solid colour, forecast in a lighter shade behind it."""
-        c = self._canvas_barre
-        c.update_idletasks()
-        W = max(240, c.winfo_width())
-        c.delete("all")
-        c.config(bg=TH.SURFACE)
+    @staticmethod
+    def _barre_arrondie(c: tk.Canvas, x0: float, x1: float, y: float, epaisseur: int,
+                        couleur: str) -> None:
+        if x1 - x0 < 1:
+            return
+        demi = epaisseur / 2
+        if x1 - x0 <= epaisseur:
+            c.create_oval(x0, y - demi, x0 + epaisseur, y + demi, fill=couleur, outline="")
+            return
+        c.create_line(x0 + demi, y, x1 - demi, y, fill=couleur, width=epaisseur,
+                      capstyle=tk.ROUND)
 
+    def _afficher_barre(self):
+        """Hours gauge (507 h threshold, 720 h target) and gross pay vs 14 400 EUR.
+        Actual in solid colour, forecast contracts in purple behind it."""
         s  = self._stats
         sp = self._stats_prev
         heures  = s.get("total_heures",  0)
@@ -697,126 +651,123 @@ class OngletSuivi(tk.Frame):
         droits  = s.get("droits_ouverts", False)
         h_prev  = sp.get("total_heures",  heures)
         s_prev  = sp.get("total_salaire", salaire)
-        x0, x1 = 6, W - 6
+
+        # Hours
+        c = self._canvas_barre
+        c.update_idletasks()
+        W = max(240, c.winfo_width())
+        c.delete("all")
+        c.config(bg=TH.CARD)
+        x0, x1, y = 4, W - 4, 16
         utile = x1 - x0
 
-        def jauge(y, titre, valeur_txt, prev_txt, pct_reel, pct_prev,
-                  plein, clair, reperes, accent):
-            c.create_text(x0, y, text=titre, anchor="w", font=("", 9, "bold"),
-                          fill=TH.TEXT_PRIMARY)
-            c.create_text(x1, y, text=valeur_txt, anchor="e", font=("", 12, "bold"), fill=accent)
-            yb = y + 12
-            c.create_rectangle(x0, yb, x1, yb + 18, fill="#E0E0E0", outline="")
-            if pct_prev > pct_reel:
-                c.create_rectangle(x0, yb, x0 + int(utile * min(1, pct_prev)), yb + 18,
-                                   fill=clair, outline="")
-            if pct_reel > 0:
-                c.create_rectangle(x0, yb, x0 + int(utile * min(1, pct_reel)), yb + 18,
-                                   fill=plein, outline="")
-            for pct, texte, couleur, ancre in reperes:
-                x = x0 + int(utile * pct)
-                c.create_line(x, yb - 2, x, yb + 20, fill=couleur, width=2)
-                c.create_text(x, yb + 22, text=texte, anchor=ancre, font=("", 7, "bold"),
-                              fill=couleur)
-            if prev_txt:
-                c.create_text(x0, yb + 22, text=prev_txt, anchor="nw", font=("", 7),
-                              fill=_accent("violet"))
+        def x_de(h):
+            return x0 + utile * min(1.0, h / 720)
+        self._barre_arrondie(c, x0, x1, y, 12, TH.TRACK)
+        if h_prev > heures:
+            self._barre_arrondie(c, x0, x_de(h_prev), y, 12, TH.PURPLE_MED)
+        self._barre_arrondie(c, x0, x_de(heures), y, 12, TH.SUCCESS if droits else TH.PRIMARY)
+        x507 = x_de(507)
+        c.create_line(x507, 2, x507, 30, fill=TH.TEXT_PRIMARY, width=2)
+        c.create_oval(x507 - 4, 0, x507 + 4, 8, fill=TH.TEXT_PRIMARY, outline="")
+        c.create_text(x507, 44, text="507 h", font=TH.FONT_LABEL, fill=TH.TEXT_PRIMARY)
+        c.create_text(x1, 44, text="720 h", anchor="e", font=TH.FONT_SMALL, fill=TH.TEXT_MUTED)
+        c.create_text(x0, 44, text="0", anchor="w", font=TH.FONT_SMALL, fill=TH.TEXT_MUTED)
 
-        couleur_h = TH.SUCCESS if droits else TH.PRIMARY_DARK
-        jauge(10, "Heures sur la période", f"{heures:.0f} h",
-              f"⏳ {h_prev:.0f} h avec prévisionnels" if h_prev > heures else "",
-              heures / 720, h_prev / 720, couleur_h, "#A5D6A7" if droits else "#90CAF9",
-              [(507 / 720, "507 h", _accent("rouge"), "n"), (1.0, "720 h", _accent("orange"), "ne")],
-              _accent("vert" if droits else "bleu"))
-        jauge(78, "Salaire brut sur la période", f"{salaire:,.0f} €".replace(",", " "),
-              f"⏳ {s_prev:,.0f} € avec prévisionnels".replace(",", " ") if s_prev > salaire else "",
-              salaire / SEUIL_SALAIRE_RENTABLE, s_prev / SEUIL_SALAIRE_RENTABLE,
-              TH.PURPLE, "#CE93D8", [(1.0, "14 400 €", _accent("orange"), "ne")], _accent("violet"))
-
-        # Statut + indicateur de progression détaillé
+        self._lbl_heures.config(text=f"{heures:.0f} h")
         if droits:
-            surplus = heures - 507
-            self.lbl_statut.config(text="✓  DROITS OUVERTS (≥ 507 h)", bg=TH.SUCCESS)
-            if heures >= 720:
-                prog_txt = f"+{heures-507:.0f}h au-delà du seuil · Cible 720h atteinte ✓"
-                prog_col = _accent("vert")
-            else:
-                manq_720 = 720 - heures
-                prog_txt = f"+{surplus:.0f}h au-delà de 507h · Il manque {manq_720:.0f}h pour 720h"
-                prog_col = _accent("bleu")
+            self.lbl_statut.config(text="✓ Droits ouverts", bg=TH.SUCCESS_LIGHT, fg=TH.SUCCESS)
         else:
             manq = s.get("manquantes", 0)
-            self.lbl_statut.config(
-                text=f"✗  IL MANQUE {manq:.0f} h POUR 507 h", bg=TH.DANGER)
-            if 338 <= heures < 507:
-                prog_txt = "Clause de rattrapage possible si ≥ 5 ans d'ancienneté"
-                prog_col = _accent("orange")
-            else:
-                prog_txt = f"{heures:.0f}h / 507h — {507-heures:.0f}h restantes"
-                prog_col = _accent("rouge")
-        self.lbl_progression.config(text=prog_txt, fg=prog_col)
+            self.lbl_statut.config(text=f"Il manque {manq:.0f} h", bg=TH.DANGER_LIGHT,
+                                   fg=TH.DANGER)
+
+        phrases = []
+        if h_prev > heures:
+            phrases.append(f"+ {h_prev - heures:.0f} h de contrats prévus, soit {h_prev:.0f} h.")
+        if droits and heures >= 720:
+            phrases.append("Objectif de 720 h atteint.")
+        elif droits:
+            phrases.append(f"Il manque {720 - heures:.0f} h pour atteindre 720 h.")
+        elif 338 <= heures < 507:
+            phrases.append("Clause de rattrapage possible si vous avez au moins 5 ans d'ancienneté.")
+        else:
+            phrases.append(f"{507 - heures:.0f} h restantes pour ouvrir les droits.")
+        self.lbl_progression.config(
+            text=" ".join(phrases),
+            fg=TH.PURPLE_MED if h_prev > heures else TH.TEXT_SECONDARY)
         self._maj_lbl_anniversaire(heures=heures)
 
         emps = s.get("employeurs", [])
         self.lbl_employeurs.config(
             text=(f"{len(emps)} employeur(s) : {', '.join(emps)}" if emps
-                  else "Aucun employeur trouvé sur la période")
-        )
+                  else "Aucun employeur trouvé sur la période"))
 
-        # Alerte seuil de rentabilité (14 400 € brut réel + prévisionnel)
-        if s_prev > SEUIL_SALAIRE_RENTABLE:
-            depassement = s_prev - SEUIL_SALAIRE_RENTABLE
+        # Gross pay vs 14 400 EUR
+        c = self._canvas_salaire
+        c.update_idletasks()
+        W = max(240, c.winfo_width())
+        c.delete("all")
+        c.config(bg=TH.CARD)
+        x0, x1, y = 4, W - 4, 9
+        utile = x1 - x0
+        seuil = SEUIL_SALAIRE_RENTABLE
+
+        def xs(v):
+            return x0 + utile * min(1.0, v / seuil)
+        self._barre_arrondie(c, x0, x1, y, 10, TH.TRACK)
+        if s_prev > salaire:
+            self._barre_arrondie(c, x0, xs(s_prev), y, 10, TH.PURPLE_MED)
+        self._barre_arrondie(c, x0, xs(salaire), y, 10, TH.PRIMARY)
+        self._lbl_salaire_seuil.config(
+            text=f"{self._euros(salaire)} sur le seuil de {self._euros(seuil)}")
+
+        if s_prev > seuil:
             self.lbl_alerte_salaire.config(
-                text=f"⚠ Vous dépassez 14 400 € brut sur la période "
-                     f"(+{depassement:.0f} €, réel + prévisionnel) : au-delà de ce "
-                     "montant, il est conseillé de ne plus déclarer en intermittent.")
+                text=f"Vous dépassez 14 400 € brut sur la période "
+                     f"(+{s_prev - seuil:.0f} €, réel + prévisionnel) : au-delà de ce "
+                     "montant, il est conseillé de ne plus déclarer en intermittent.",
+                fg=TH.DANGER)
+            self.lbl_alerte_salaire.pack(fill=tk.X, pady=(8, 0))
         else:
             self.lbl_alerte_salaire.config(text="")
+            self.lbl_alerte_salaire.pack_forget()
+
+    @staticmethod
+    def _euros(v: float) -> str:
+        return f"{v:,.0f} €".replace(",", " ")
 
     def _afficher_chiffres(self):
         s  = self._stats
         sp = self._stats_prev or s
-        h_reel = s.get("total_heures", 0)
-        h_prev = sp.get("total_heures", h_reel)
+        euros = self._euros
         sal_reel = s.get("total_salaire", 0)
         sal_prev = sp.get("total_salaire", sal_reel)
-        manquantes = s.get("manquantes", 0)
-        manq_prev  = sp.get("manquantes", manquantes)
+        sjr, sjr_prev = s.get("sjr", 0), sp.get("sjr", s.get("sjr", 0))
+        aj, aj_prev = s.get("aj_estime", 0), sp.get("aj_estime", s.get("aj_estime", 0))
         # Full month without any worked day: daily allowance x 30
-        mois_reel = s.get("aj_nette_estime", 0) * 30
-        mois_brut_reel = s.get("aj_estime", 0) * 30
-        mois_brut_prev = sp.get("aj_estime", s.get("aj_estime", 0)) * 30
+        mois_brut = aj * 30
+        mois_net = s.get("aj_nette_estime", 0) * 30
 
-        def euros(v: float) -> str:
-            return f"{v:,.0f} €".replace(",", " ")
+        def avec_prevus(reel, prev, texte):
+            return f"{texte} avec les prévus" if abs(float(prev) - float(reel)) >= 0.01 else ""
 
         tuiles = {
-            "heures":     (f"{h_reel:.0f} h", h_reel, h_prev, f"{h_prev:.0f} h"),
-            "manquantes": (f"{manquantes:.0f} h" if manquantes > 0 else "0 h ✓",
-                           manquantes, manq_prev,
-                           f"{manq_prev:.0f} h" if manq_prev > 0 else "0 h ✓"),
-            "salaire":    (euros(sal_reel), sal_reel, sal_prev, euros(sal_prev)),
-            "sjr":        (f"{s.get('sjr', 0):.2f} €/j", s.get("sjr", 0),
-                           sp.get("sjr", s.get("sjr", 0)), f"{sp.get('sjr', 0):.2f} €/j"),
-            "aj":         (f"{s.get('aj_estime', 0):.2f} €", s.get("aj_estime", 0),
-                           sp.get("aj_estime", s.get("aj_estime", 0)),
-                           f"{sp.get('aj_estime', 0):.2f} €"),
-            "mois":       (euros(mois_brut_reel), mois_brut_reel, mois_brut_prev,
-                           euros(mois_brut_prev)),
+            "salaire": (euros(sal_reel), avec_prevus(sal_reel, sal_prev, euros(sal_prev))),
+            "sjr":     (f"{sjr:.2f} €".replace(".", ","),
+                        avec_prevus(sjr, sjr_prev, f"{sjr_prev:.2f} €".replace(".", ","))),
+            "aj":      (f"{aj:.2f} €".replace(".", ","),
+                        avec_prevus(aj, aj_prev, f"{aj_prev:.2f} €".replace(".", ","))),
+            "mois":    (euros(mois_brut), ""),
         }
-        for key, (txt, reel, prev, prev_txt) in tuiles.items():
-            lbl = self._labels_chiffres.get(key)
-            if not lbl:
-                continue
-            lbl.config(text=txt, fg=_accent(self._accents_chiffres[key]))
-            self._labels_prev[key].config(fg=_accent("violet"))
-            sous = f"⏳ avec prévisionnels : {prev_txt}" if abs(float(prev) - float(reel)) >= 0.01 else ""
+        for key, (txt, sous) in tuiles.items():
+            self._labels_chiffres[key].config(text=txt)
+            if key == "aj" and not sous:
+                sous = "brut, estimation"
             if key == "mois":
-                net = f"≈ {euros(mois_reel)} net"
-                sous = f"{net}  ·  {sous}" if sous else net
-            self._labels_prev[key].config(text=sous)
-            if key == "manquantes":
-                lbl.config(fg=_accent("rouge" if manquantes > 0 else "vert"))
+                sous = f"{euros(mois_net)} net, estimation"
+            self._labels_prev[key].config(
+                text=sous, fg=TH.PURPLE_MED if "prévus" in sous else TH.TEXT_MUTED)
 
     def _maj_resume_periode(self):
         """Résumé texte (nb documents réels/prévisionnels) sur la période —
@@ -836,8 +787,8 @@ class OngletSuivi(tk.Frame):
                 prevs_periode.append(p)
 
         self.lbl_bas.config(
-            text=f"{len(docs)} doc(s) réel(s) + {len(prevs_periode)} prévisionnel(s) "
-                 f"sur la période  |  {len(self._docs_tous)} au total"
+            text=f"{len(docs)} document(s) et {len(prevs_periode)} contrat(s) prévu(s) "
+                 f"sur la période, {len(self._docs_tous)} documents au total."
         )
 
     def _ouvrir_calcul_are(self):
@@ -887,6 +838,75 @@ class OngletSuivi(tk.Frame):
         self.var_dossier.set(dossier)
         self._docs_tous = _scanner_tous_docs(dossier)
         self._recalculer()
+
+
+# ---------------------------------------------------------------------------
+# Dialogue source & période (ex-bandeau du haut de Mes droits)
+# ---------------------------------------------------------------------------
+class DialoguePeriode(tk.Toplevel):
+    """Folder, anniversary date and manual period — same variables as the tab."""
+
+    def __init__(self, onglet: "OngletSuivi"):
+        super().__init__(onglet)
+        self._onglet = onglet
+        self.title("Changer de période")
+        self.configure(bg=TH.SURFACE)
+        self.resizable(False, False)
+        self.transient(onglet.winfo_toplevel())
+        self._construire()
+        self.grab_set()
+
+    def _ligne(self, parent, libelle: str) -> tk.Frame:
+        ligne = tk.Frame(parent, bg=TH.SURFACE)
+        ligne.pack(fill=tk.X, pady=6)
+        tk.Label(ligne, text=libelle, width=16, anchor="w", bg=TH.SURFACE,
+                 fg=TH.TEXT_PRIMARY, font=TH.FONT_LABEL).pack(side=tk.LEFT)
+        return ligne
+
+    def _aide(self, parent, texte: str) -> None:
+        tk.Label(parent, text=texte, bg=TH.SURFACE, fg=TH.TEXT_MUTED,
+                 font=TH.FONT_SMALL).pack(side=tk.LEFT, padx=(8, 0))
+
+    def _construire(self):
+        o = self._onglet
+        corps = tk.Frame(self, bg=TH.SURFACE)
+        corps.pack(fill=tk.BOTH, expand=True, padx=24, pady=20)
+        tk.Label(corps, text="Source et période", font=TH.FONT_SECTION, bg=TH.SURFACE,
+                 fg=TH.TEXT_PRIMARY).pack(anchor="w", pady=(0, 10))
+
+        l1 = self._ligne(corps, "Dossier")
+        ttk.Entry(l1, textvariable=o.var_dossier, width=46).pack(side=tk.LEFT, padx=(0, 8))
+        TH.Bouton(l1, "Parcourir…", self._parcourir).pack(side=tk.LEFT)
+
+        l2 = self._ligne(corps, "Date anniversaire")
+        ttk.Entry(l2, textvariable=o.var_date_ann_suivi, width=8).pack(side=tk.LEFT, padx=(0, 8))
+        TH.Bouton(l2, "Appliquer", self._appliquer_date).pack(side=tk.LEFT)
+        self._aide(l2, "JJ/MM. La période commence le lendemain.")
+
+        l3 = self._ligne(corps, "Période manuelle")
+        tk.Label(l3, text="du", bg=TH.SURFACE, fg=TH.TEXT_SECONDARY).pack(side=tk.LEFT)
+        ttk.Entry(l3, textvariable=o.var_date_debut, width=11).pack(side=tk.LEFT, padx=6)
+        tk.Label(l3, text="au", bg=TH.SURFACE, fg=TH.TEXT_SECONDARY).pack(side=tk.LEFT)
+        ttk.Entry(l3, textvariable=o.var_date_fin, width=11).pack(side=tk.LEFT, padx=6)
+        TH.Bouton(l3, "Appliquer", self._appliquer_periode).pack(side=tk.LEFT, padx=(4, 0))
+        self._aide(l3, "AAAA-MM-JJ")
+
+        bas = tk.Frame(corps, bg=TH.SURFACE)
+        bas.pack(fill=tk.X, pady=(16, 0))
+        TH.Bouton(bas, "Fermer", self.destroy, variante="fort").pack(side=tk.RIGHT)
+
+    def _parcourir(self):
+        d = filedialog.askdirectory(title="Choisir le dossier de documents classifiés",
+                                    parent=self)
+        if d:
+            self._onglet.var_dossier.set(d)
+            self._onglet._actualiser()
+
+    def _appliquer_date(self):
+        self._onglet._appliquer_date_ann()
+
+    def _appliquer_periode(self):
+        self._onglet._recalculer()
 
 
 # ---------------------------------------------------------------------------
