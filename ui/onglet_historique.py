@@ -1037,8 +1037,8 @@ class _DialogueAgenda(tk.Toplevel):
         self._var_url = tk.StringVar(value=self._cfg.get("url_ics", ""))
         tk.Entry(f_url, textvariable=self._var_url, width=60).pack(
             fill=tk.X, pady=(6, 2))
-        tk.Label(f_url, text="Exemple : https://calendar.google.com/calendar/ical/"
-                 "florent.olivier.revol%40gmail.com/private-3f8a1c9d2e7b4f56/basic.ics",
+        tk.Label(f_url, text="Forme du lien : https://calendar.google.com/calendar/ical/"
+                 "<votre-agenda>/private-<code-secret>/basic.ics",
                  font=("", 8), fg="#888", wraplength=440,
                  justify="left").pack(anchor="w", pady=(0, 2))
         self._lbl_statut_connexion = tk.Label(f_url, text="", fg="#555")

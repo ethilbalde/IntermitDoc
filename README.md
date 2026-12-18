@@ -6,6 +6,12 @@ journalière selon les formules officielles France Travail.
 
 **Aucune compétence technique requise** : téléchargez, installez, lancez.
 
+> ⚠️ **Estimations uniquement.** Les montants, dates et droits affichés par IntermitDoc
+> sont des **estimations** à titre indicatif. Ce n'est ni un conseil juridique, ni une
+> décision de France Travail : seul France Travail fixe vos droits réels. Vérifiez toujours
+> avec vos documents officiels et votre agence. Logiciel libre et gratuit, **fourni sans
+> aucune garantie** (voir [Licence](#licence)).
+
 ---
 
 ## À quoi ça sert
@@ -23,7 +29,8 @@ tout :
 - **Alerte** quand votre revenu dépasse le seuil où déclarer en intermittent n'est plus
   rentable
 
-Tout se passe sur votre ordinateur. Vos données ne sont jamais partagées.
+Tout se passe sur votre ordinateur, sauf l'analyse par IA (optionnelle) : voir
+[Clé API et confidentialité](#clé-api-et-confidentialité).
 
 ---
 
@@ -208,19 +215,38 @@ ne sont jamais copiés. Ces copies restent sur le même disque : elles ne protè
 
 ---
 
-## Confidentialité
+## Clé API et confidentialité
 
-- Clés API, employeurs, contrats, prévisionnels : stockés uniquement dans
-  `%APPDATA%\IntermitDoc\` sur votre machine
-- L'exe distribué ne contient **aucune donnée personnelle** — vous pouvez le transmettre
-  sans risque
-- Seul le texte extrait des PDF est envoyé au fournisseur IA que vous avez configuré, au
-  moment de l'analyse
+- **Chaque utilisateur crée SA PROPRE clé API** chez le fournisseur d'IA de son choix
+  (Anthropic, OpenAI, Google ou Mistral) et en **paie l'usage lui-même**. Le programme
+  affiche un lien pour créer la clé dans Outils → Boost IA. Aucune clé
+  n'est fournie avec le programme. Sans clé, le classement fonctionne par heuristiques
+  locales (moins précis).
+- **Ce qui part sur Internet** : lors d'une analyse IA, le texte extrait des PDF
+  (qui peut contenir nom, adresse, salaire…) est envoyé au fournisseur que vous avez
+  choisi, avec votre clé. Ses conditions et son tarif s'appliquent. Si cela vous gêne,
+  n'activez pas l'IA.
+- **Ce qui reste en local** : vos PDF, leur classement, vos employeurs, contrats,
+  prévisionnels et réglages, dans `%APPDATA%\IntermitDoc\` et dans votre dossier de
+  classement. Aucun compte, aucune télémétrie.
+- Les clés API sont enregistrées en clair dans `config.json` sur votre PC : ne
+  partagez jamais ce fichier.
+- L'exe distribué ne contient **aucune donnée personnelle**.
+- Seule connexion hors analyse IA : la recherche de mises à jour sur GitHub.
 
 ## Mises à jour
 
 Le programme vérifie les nouvelles versions au démarrage (menu **Outils → Mises à jour**)
 et peut se mettre à jour tout seul depuis les releases GitHub.
+
+## Licence
+
+IntermitDoc est un logiciel libre distribué sous licence **GNU AGPL-3.0** (fichier
+[LICENSE](LICENSE)). Vous pouvez l'utiliser, le copier, le modifier et le redistribuer
+selon ses termes ; si vous diffusez une version modifiée, vous devez en fournir le code
+source sous la même licence. Il est fourni **sans aucune garantie**, y compris sur
+l'exactitude des calculs. Les composants tiers et leurs licences sont listés dans
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 ---
