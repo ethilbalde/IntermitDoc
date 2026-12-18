@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
+import theme as TH
 from ui import commun
 from ui.commun import (
     _installer_tri,
@@ -28,7 +29,7 @@ class OngletRecap(tk.Frame):
     """
 
     COL = [
-        ("jour_debut","Jour début",    70),
+        ("jour_debut","Jour début",   115),
         ("jour_fin",  "Jour fin",      70),
         ("mois",      "Mois",         80),
         ("annee",     "Année",        55),
@@ -46,84 +47,94 @@ class OngletRecap(tk.Frame):
         self._construire()
 
     def _construire(self):
-        # ── Barre du haut ──────────────────────────────────────────────────
-        bar = tk.Frame(self, pady=6, padx=10)
-        bar.pack(fill=tk.X)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        tk.Label(bar, text="Récapitulatif annuel", font=("", 11, "bold"),
-                 fg="#1A237E").pack(side=tk.LEFT)
+        entete, _sous, actions = TH.entete_page(
+            page, "Bilan par période",
+            "Tous vos documents et contrats prévus, période par période.")
+        entete.pack(fill=tk.X)
+        TH.Bouton(actions, "Actualiser", self.actualiser, variante="fort").pack(side=tk.RIGHT)
+        TH.Bouton(actions, "Supprimer la sélection", self._supprimer_selection).pack(
+            side=tk.RIGHT, padx=(0, 10))
 
-        tk.Button(bar, text="↻ Actualiser", command=self.actualiser,
-                  bg="#1976D2", fg="white", padx=10, pady=3).pack(side=tk.RIGHT, padx=4)
-        tk.Button(bar, text="🗑 Supprimer la sélection",
-                  command=self._supprimer_selection,
-                  bg="#B71C1C", fg="white", padx=10, pady=3).pack(side=tk.RIGHT, padx=4)
+        # ── Filtres ──────────────────────────────────────────────────────────
+        bar2 = tk.Frame(page, bg=TH.SURFACE)
+        bar2.pack(fill=tk.X, pady=(16, 8))
 
-        # ── Sélecteurs de filtre ─────────────────────────────────────────────
-        bar2 = tk.Frame(self, padx=10)
-        bar2.pack(fill=tk.X)
-        tk.Label(bar2, text="Filtrer par période :").pack(side=tk.LEFT)
+        def _filtre(texte):
+            TH.libelle(bar2, texte, "secondaire").pack(side=tk.LEFT, padx=(0, 6))
+
+        _filtre("Période")
         self.var_annee = tk.StringVar(value="Toutes")
         self._combo_annee = ttk.Combobox(bar2, textvariable=self.var_annee,
                                           width=26, state="readonly")
-        self._combo_annee.pack(side=tk.LEFT, padx=(6, 16))
+        self._combo_annee.pack(side=tk.LEFT, padx=(0, 16))
         self._combo_annee.bind("<<ComboboxSelected>>", lambda e: self._filtrer())
 
-        tk.Label(bar2, text="Année civile :").pack(side=tk.LEFT)
+        _filtre("Année civile")
         self.var_annee_cal = tk.StringVar(value="Toutes")
         self._combo_annee_cal = ttk.Combobox(bar2, textvariable=self.var_annee_cal,
                                               width=8, state="readonly")
-        self._combo_annee_cal.pack(side=tk.LEFT, padx=(6, 16))
+        self._combo_annee_cal.pack(side=tk.LEFT, padx=(0, 16))
         self._combo_annee_cal.bind("<<ComboboxSelected>>", lambda e: self._filtrer())
 
-        tk.Label(bar2, text="Mois :").pack(side=tk.LEFT)
+        _filtre("Mois")
         self.var_mois = tk.StringVar(value="Tous")
         self._combo_mois = ttk.Combobox(
             bar2, textvariable=self.var_mois, width=12, state="readonly",
             values=["Tous"] + [f"{num} {nom}" for num, nom in OngletHistorique.MOIS_LABELS])
-        self._combo_mois.pack(side=tk.LEFT, padx=(6, 16))
+        self._combo_mois.pack(side=tk.LEFT, padx=(0, 16))
         self._combo_mois.bind("<<ComboboxSelected>>", lambda e: self._filtrer())
 
-        tk.Label(bar2, text="Type :").pack(side=tk.LEFT)
+        _filtre("Type")
         self.var_type = tk.StringVar(value="Tous")
         self._combo_type = ttk.Combobox(
             bar2, textvariable=self.var_type, width=8, state="readonly",
             values=["Tous", "AEM", "BP", "CS", "CT", "STC"])
-        self._combo_type.pack(side=tk.LEFT, padx=6)
+        self._combo_type.pack(side=tk.LEFT)
         self._combo_type.bind("<<ComboboxSelected>>", lambda e: self._filtrer())
 
-        # ── Cartes de synthèse ─────────────────────────────────────────────
-        self._frame_cartes = tk.Frame(self, padx=10, pady=6)
-        self._frame_cartes.pack(fill=tk.X)
+        # ── Cartes de synthèse (une par période) ───────────────────────────
+        self._frame_cartes = tk.Frame(page, bg=TH.SURFACE)
+        self._frame_cartes.pack(fill=tk.X, pady=(0, 10))
 
         # ── Tableau détail + encart d'alertes ────────────────────────────────
-        paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=6,
-                               sashrelief=tk.RAISED)
-        paned.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
+        corps = tk.Frame(page, bg=TH.SURFACE)
+        corps.pack(fill=tk.BOTH, expand=True)
+        corps.grid_columnconfigure(0, weight=3, uniform="corps")
+        corps.grid_columnconfigure(1, weight=1, uniform="corps")
+        corps.grid_rowconfigure(0, weight=1)
 
-        frame_tree = tk.LabelFrame(paned, text="Détail des contrats", padx=4, pady=4)
-        paned.add(frame_tree, minsize=420)
+        carte_tree = TH.Carte(corps, padding=14)
+        carte_tree.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        frame_tree = carte_tree.inner
+        TH.libelle(frame_tree, "Détail des contrats", "gras").pack(anchor="w", pady=(0, 8))
+        zone_tree = tk.Frame(frame_tree, bg=TH.CARD)
+        zone_tree.pack(fill=tk.BOTH, expand=True)
 
-        frame_alertes = tk.LabelFrame(paned, text="⚠ BP sans AEM correspondant",
-                                      padx=4, pady=4)
-        paned.add(frame_alertes, minsize=220, width=260)
-
-        self._txt_alertes = scrolledtext.ScrolledText(
-            frame_alertes, wrap=tk.WORD, font=("", 9), state=tk.DISABLED,
-            padx=6, pady=6)
+        carte_alertes = TH.Carte(corps, padding=14)
+        carte_alertes.grid(row=0, column=1, sticky="nsew")
+        frame_alertes = carte_alertes.inner
+        TH.libelle(frame_alertes, "BP sans AEM correspondant", "gras").pack(
+            anchor="w", pady=(0, 8))
+        self._txt_alertes = tk.Text(
+            frame_alertes, wrap=tk.WORD, font=TH.FONT_SMALL, state=tk.DISABLED,
+            relief=tk.FLAT, bd=0, highlightthickness=0, bg=TH.CARD, fg=TH.TEXT_PRIMARY,
+            height=12, width=28)
         self._txt_alertes.pack(fill=tk.BOTH, expand=True)
-        self._txt_alertes.tag_configure("titre", font=("", 9, "bold"), foreground="#B71C1C")
-        self._txt_alertes.tag_configure("ligne", font=("", 9))
+        self._txt_alertes.tag_configure("titre", font=TH.FONT_LABEL, foreground=TH.DANGER)
+        self._txt_alertes.tag_configure("ligne", font=TH.FONT_SMALL)
 
-        sv = tk.Scrollbar(frame_tree, orient=tk.VERTICAL)
-        sh = tk.Scrollbar(frame_tree, orient=tk.HORIZONTAL)
+        sv = ttk.Scrollbar(zone_tree, orient=tk.VERTICAL)
+        sh = ttk.Scrollbar(zone_tree, orient=tk.HORIZONTAL)
         self.tree = ttk.Treeview(
-            frame_tree,
+            zone_tree,
             columns=[c[0] for c in self.COL],
             show="headings",
             yscrollcommand=sv.set,
             xscrollcommand=sh.set,
-            height=14,
+            height=8,
         )
         sv.config(command=self.tree.yview)
         sh.config(command=self.tree.xview)
@@ -131,26 +142,29 @@ class OngletRecap(tk.Frame):
             self.tree.column(col_id, width=col_larg, minwidth=40,
                              stretch=(col_id == "employeur"))
             self.tree.heading(col_id, text=col_titre)
-        self.tree.tag_configure("aem",        background="#E3F2FD")
-        self.tree.tag_configure("bp",         background="#E8F5E9")
-        self.tree.tag_configure("cs",         background="#FFF8E1")
-        self.tree.tag_configure("ct",         background="#FFF8E1")
-        self.tree.tag_configure("stc",           background="#FCE4EC")
-        self.tree.tag_configure("total",         background="#C5CAE9", font=("", 9, "bold"))
-        self.tree.tag_configure("separateur",    background="#E8EAF6", font=("", 9, "bold"), foreground="#1A237E")
-        self.tree.tag_configure("previsionnel",  background="#F3E5F5", foreground="#6A1B9A",
-                                font=("", 9, "italic"))
+        self.tree.tag_configure("aem",        background=TH.ROW_AEM)
+        self.tree.tag_configure("bp",         background=TH.ROW_BP)
+        self.tree.tag_configure("cs",         background=TH.ROW_CS)
+        self.tree.tag_configure("ct",         background=TH.ROW_CT)
+        self.tree.tag_configure("stc",        background=TH.ROW_STC)
+        self.tree.tag_configure("total",      background=TH.ROW_TOTAL,
+                                font=(TH.FONT_FAMILY, 10, "bold"))
+        self.tree.tag_configure("separateur", background=TH.ROW_SEP,
+                                font=(TH.FONT_FAMILY, 10, "bold"),
+                                foreground=TH.PRIMARY_DARK)
+        self.tree.tag_configure("previsionnel", background=TH.ROW_PREV,
+                                foreground=TH.PURPLE,
+                                font=(TH.FONT_FAMILY, 10, "italic"))
         self.tree.grid(row=0, column=0, sticky="nsew")
         sv.grid(row=0, column=1, sticky="ns")
         sh.grid(row=1, column=0, sticky="ew")
-        frame_tree.grid_rowconfigure(0, weight=1)
-        frame_tree.grid_columnconfigure(0, weight=1)
+        zone_tree.grid_rowconfigure(0, weight=1)
+        zone_tree.grid_columnconfigure(0, weight=1)
 
         self._tri = _installer_tri(self.tree, [c[0] for c in self.COL])
 
-        # ── Pied ───────────────────────────────────────────────────────────
-        self._lbl_pied = tk.Label(self, text="", font=("", 8), fg="#555")
-        self._lbl_pied.pack(pady=2)
+        self._lbl_pied = TH.libelle(page, "", "petit", anchor="w")
+        self._lbl_pied.pack(anchor="w", pady=(8, 0))
 
     # ── Données ──────────────────────────────────────────────────────────────
 
@@ -270,7 +284,7 @@ class OngletRecap(tk.Frame):
         self._txt_alertes.config(state=tk.NORMAL)
         self._txt_alertes.delete("1.0", tk.END)
         if not sans_aem:
-            self._txt_alertes.insert(tk.END, "✓ Aucun BP sans AEM sur la "
+            self._txt_alertes.insert(tk.END, "Aucun BP sans AEM sur la "
                                      "période affichée.\n", "ligne")
         else:
             self._txt_alertes.insert(
@@ -289,65 +303,63 @@ class OngletRecap(tk.Frame):
             w.destroy()
 
         if not periodes:
-            tk.Label(self._frame_cartes,
-                     text="Aucun document trouvé — lancez une analyse ou vérifiez le dossier de base.",
-                     fg="#888").pack(anchor="w")
+            TH.libelle(self._frame_cartes,
+                       "Aucun document trouvé : lancez une analyse ou vérifiez le dossier de base.",
+                       "petit").pack(anchor="w")
             return
 
-        # Grouper par période
         from collections import defaultdict
         par_periode = defaultdict(list)
         for d in docs:
             lbl = self._periode_de_doc(d, periodes) or "?"
             par_periode[lbl].append(d)
 
-        # Afficher dans l'ordre des périodes (plus récente en premier)
+        # Most recent period first
         for label, debut, fin in periodes:
             lst = par_periode.get(label, [])
             total_h = sum(self._num(d.get("heures")) for d in lst)
             total_s = sum(self._num(d.get("salaire")) for d in lst)
             droits  = total_h >= 507
             emps    = sorted({d.get("employeur", "") for d in lst if d.get("employeur")})
-
-            couleur = "#2E7D32" if total_h >= 720 else ("#1565C0" if droits else "#B71C1C")
             en_cours = "(en cours)" in label
 
-            titre_carte = f"  {debut.strftime('%d/%m/%Y')} → {fin.strftime('%d/%m/%Y')}{'  ◀' if en_cours else ''}  "
-            card = tk.LabelFrame(self._frame_cartes, text=titre_carte,
-                                  fg=couleur, font=("", 9, "bold"),
-                                  padx=10, pady=6)
-            card.pack(side=tk.LEFT, padx=6, pady=4, fill=tk.Y)
+            couleur = TH.SUCCESS if droits else TH.DANGER
+            card = TH.Carte(self._frame_cartes, padding=14, largeur=250)
+            card.pack(side=tk.LEFT, padx=(0, 12), anchor="n")
+            c = card.inner
 
+            titre = f"{debut.strftime('%d/%m/%Y')} → {fin.strftime('%d/%m/%Y')}"
+            TH.libelle(c, titre, "gras", anchor="w", bg=TH.CARD).pack(anchor="w")
             if en_cours:
-                tk.Label(card, text="▶ Période en cours", font=("", 8, "italic"),
-                         fg="#E65100").grid(row=0, column=0, columnspan=2, sticky="w")
+                TH.libelle(c, "Période en cours", "petit", anchor="w", bg=TH.CARD,
+                           fg=TH.WARNING).pack(anchor="w")
+            statut_txt = "✓ Droits ouverts" if droits else "Droits non ouverts"
+            TH.libelle(c, statut_txt, "gras", anchor="w", bg=TH.CARD,
+                       fg=couleur).pack(anchor="w", pady=(4, 6))
 
-            statut_txt = "✓ Droits ouverts (≥507h)" if droits else "✗ Droits non ouverts (<507h)"
-            tk.Label(card, text=statut_txt, font=("", 9, "bold"),
-                     fg=couleur).grid(row=1, column=0, columnspan=2, sticky="w")
-
+            grille = tk.Frame(c, bg=TH.CARD)
+            grille.pack(anchor="w")
             for i, (lbl, val) in enumerate([
                 ("Heures",     f"{total_h:.1f} h"),
                 ("Salaire",    f"{total_s:.2f} €"),
                 ("Contrats",   f"{len(lst)}"),
                 ("Employeurs", f"{len(emps)}"),
-            ], start=2):
-                tk.Label(card, text=f"{lbl} :", anchor="w",
-                         font=("", 8)).grid(row=i, column=0, sticky="w")
-                tk.Label(card, text=val, font=("", 8, "bold"),
-                         fg="#333").grid(row=i, column=1, sticky="w", padx=(6, 0))
+            ]):
+                TH.libelle(grille, lbl, "petit", anchor="w", bg=TH.CARD).grid(
+                    row=i, column=0, sticky="w")
+                TH.libelle(grille, val, "gras", anchor="w", bg=TH.CARD).grid(
+                    row=i, column=1, sticky="w", padx=(10, 0))
 
             if emps:
-                tk.Label(card, text=", ".join(emps[:3]) + ("…" if len(emps) > 3 else ""),
-                         font=("", 7), fg="#555", wraplength=180, justify=tk.LEFT
-                         ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(2, 0))
+                TH.libelle(c, ", ".join(emps[:3]) + ("…" if len(emps) > 3 else ""),
+                           "petit", anchor="w", bg=TH.CARD, wraplength=210,
+                           justify=tk.LEFT).pack(anchor="w", pady=(4, 0))
 
             if total_s > SEUIL_SALAIRE_RENTABLE:
-                tk.Label(card, text=f"⚠ +{total_s - SEUIL_SALAIRE_RENTABLE:.0f} € au-delà "
-                         "de 14 400 € : plus rentable de déclarer en intermittent",
-                         font=("", 7, "bold"), fg="#C62828", wraplength=180,
-                         justify=tk.LEFT).grid(row=7, column=0, columnspan=2,
-                                                sticky="w", pady=(3, 0))
+                TH.libelle(c, f"+{total_s - SEUIL_SALAIRE_RENTABLE:.0f} € au-delà de "
+                           "14 400 € : plus rentable de déclarer en intermittent",
+                           "petit", anchor="w", bg=TH.CARD, fg=TH.DANGER,
+                           wraplength=210, justify=tk.LEFT).pack(anchor="w", pady=(4, 0))
 
     def _maj_tableau(self, docs, periodes):
         for item in self.tree.get_children():

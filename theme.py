@@ -626,8 +626,8 @@ def bouton(parent, text: str, command=None, principal: bool = False, **kwargs) -
 class Carte(tk.Canvas):
     """Rounded card. Put content in .inner (a Frame with bg=TH.CARD)."""
 
-    def __init__(self, parent, padding: int = 20, rayon: int = 14):
-        super().__init__(parent, highlightthickness=0, bd=0, height=10, width=1,
+    def __init__(self, parent, padding: int = 20, rayon: int = 14, largeur: int = 1):
+        super().__init__(parent, highlightthickness=0, bd=0, height=10, width=largeur,
                          bg=_fond_parent(parent))
         self._pad, self._rayon = padding, rayon
         self.inner = tk.Frame(self, bg=CARD)
@@ -651,8 +651,8 @@ class Carte(tk.Canvas):
         self._dessiner()
 
 
-def carte(parent, padding: int = 20) -> "Carte":
-    return Carte(parent, padding=padding)
+def carte(parent, padding: int = 20, largeur: int = 1) -> "Carte":
+    return Carte(parent, padding=padding, largeur=largeur)
 
 
 def entete_page(parent, titre: str, sous_titre: str = "") -> tuple:
