@@ -358,7 +358,8 @@ def _appliquer_options_tk(root: tk.Misc, p: dict) -> None:
     bfg  = p["BTN_FG"]
     bord = p["BORDER"]
 
-    for cls in ("Frame", "Label", "Canvas", "Toplevel", "LabelFrame"):
+    # tk.LabelFrame widgets report the class name "Labelframe"
+    for cls in ("Frame", "Label", "Canvas", "Toplevel", "LabelFrame", "Labelframe"):
         root.option_add(f"*{cls}.background",  surf,  "interactive")
         root.option_add(f"*{cls}.foreground",  text,  "interactive")
 
@@ -446,6 +447,11 @@ def _recolorer_widgets(widget: tk.Misc, p: dict) -> None:
     if cls in ("Frame", "Toplevel"):
         try:
             widget.configure(bg=surf)
+        except tk.TclError:
+            pass
+    elif cls == "Labelframe":
+        try:
+            widget.configure(bg=surf, fg=text)
         except tk.TclError:
             pass
     elif cls == "Label":

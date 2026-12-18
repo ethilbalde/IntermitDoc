@@ -55,6 +55,8 @@ Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — j
 - Menu **🎨 Thème** dans la barre de menus (☀ Clair / ◑ Medium / ● Sombre)
 - **Performance** : option_add utilise des sélecteurs de classe précis (`*Frame`, `*Label`, etc.) — jamais le wildcard `*`
 - Les constantes couleur (`TH.SURFACE`, `TH.TEXT_PRIMARY`, etc.) sont des variables globales mises à jour à chaque changement de thème
+- `tk.LabelFrame` a pour classe Tk `Labelframe` (pas `LabelFrame`) : les deux sont ciblées dans `option_add` et `_recolorer_widgets`
+- Textes colorés en thème sombre : `ui/onglet_suivi._accent(nom)` donne une variante claire lisible sur #2B2B2B
 
 ## Contrats prévisionnels (previsionnel.py)
 
