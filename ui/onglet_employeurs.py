@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from pathlib import Path
 
+import theme as TH
 from config import (
     charger_config,
     charger_employeurs,
@@ -52,64 +53,65 @@ class DialogueFusionEmployeurs(tk.Toplevel):
         self._construire()
 
     def _construire(self):
-        tk.Label(self,
-                 text="Colonne gauche : sélectionnez les noms à supprimer (Ctrl+clic = multi)\n"
-                      "Colonne droite : sélectionnez le nom à conserver\n"
-                      "Double-clic sur un nom pour voir ses documents",
-                 fg="#555", font=("", 9), justify="left").pack(padx=14, pady=(10, 4), anchor="w")
+        self.configure(bg=TH.SURFACE)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=20, pady=(16, 12))
+        TH.libelle(page, "Fusionner des employeurs", "section").pack(anchor="w")
+        TH.libelle(page, "Colonne gauche : les noms à supprimer (Ctrl+clic = plusieurs). "
+                         "Colonne droite : le nom à conserver. "
+                         "Double-clic sur un nom pour voir ses documents.",
+                   "secondaire", justify="left", wraplength=700).pack(anchor="w", pady=(2, 10))
 
-        # ── Deux listes côte à côte ────────────────────────────────────────
-        frame_listes = tk.Frame(self)
-        frame_listes.pack(fill=tk.BOTH, expand=True, padx=14, pady=4)
+        frame_listes = tk.Frame(page, bg=TH.SURFACE)
+        frame_listes.pack(fill=tk.BOTH, expand=True)
         frame_listes.columnconfigure(0, weight=1)
         frame_listes.columnconfigure(2, weight=1)
+        frame_listes.rowconfigure(0, weight=1)
 
-        # Colonne gauche — sources (multi-sélection)
-        tk.Label(frame_listes, text="Noms à fusionner (sources) :",
-                 font=("", 9, "bold"), fg="#B71C1C").grid(row=0, column=0, sticky="w", pady=(0, 2))
-        sb_g = tk.Scrollbar(frame_listes)
-        self._lb_sources = tk.Listbox(frame_listes, selectmode=tk.MULTIPLE,
-                                       yscrollcommand=sb_g.set, exportselection=False,
-                                       font=("Consolas", 10), activestyle="dotbox", height=18)
+        carte_g = TH.Carte(frame_listes, padding=12)
+        carte_g.grid(row=0, column=0, sticky="nsew")
+        TH.libelle(carte_g.inner, "Noms à fusionner (sources)", "gras",
+                   fg=TH.DANGER).pack(anchor="w", pady=(0, 6))
+        zone_g = tk.Frame(carte_g.inner, bg=TH.CARD)
+        zone_g.pack(fill=tk.BOTH, expand=True)
+        sb_g = ttk.Scrollbar(zone_g)
+        self._lb_sources = tk.Listbox(zone_g, selectmode=tk.MULTIPLE,
+                                      yscrollcommand=sb_g.set, exportselection=False,
+                                      font=TH.FONT_MONO_MED, activestyle="none", height=16)
         sb_g.config(command=self._lb_sources.yview)
-        self._lb_sources.grid(row=1, column=0, sticky="nsew")
-        sb_g.grid(row=1, column=1, sticky="ns")
+        sb_g.pack(side=tk.RIGHT, fill=tk.Y)
+        self._lb_sources.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._lb_sources.bind("<Double-1>", lambda e: self._voir_docs(self._lb_sources))
 
-        # Séparateur
-        tk.Label(frame_listes, text=" → ", font=("", 14, "bold"),
-                 fg="#1A237E").grid(row=1, column=2, padx=8)
+        TH.libelle(frame_listes, "→", "section").grid(row=0, column=1, padx=10)
 
-        # Colonne droite — cible (sélection unique)
-        tk.Label(frame_listes, text="Nom à conserver (cible) :",
-                 font=("", 9, "bold"), fg="#1B5E20").grid(row=0, column=3, sticky="w", pady=(0, 2))
-        sb_d = tk.Scrollbar(frame_listes)
-        self._lb_cible = tk.Listbox(frame_listes, selectmode=tk.SINGLE,
-                                     yscrollcommand=sb_d.set, exportselection=False,
-                                     font=("Consolas", 10), activestyle="dotbox", height=18)
+        carte_d = TH.Carte(frame_listes, padding=12)
+        carte_d.grid(row=0, column=2, sticky="nsew")
+        TH.libelle(carte_d.inner, "Nom à conserver (cible)", "gras",
+                   fg=TH.SUCCESS).pack(anchor="w", pady=(0, 6))
+        zone_d = tk.Frame(carte_d.inner, bg=TH.CARD)
+        zone_d.pack(fill=tk.BOTH, expand=True)
+        sb_d = ttk.Scrollbar(zone_d)
+        self._lb_cible = tk.Listbox(zone_d, selectmode=tk.SINGLE,
+                                    yscrollcommand=sb_d.set, exportselection=False,
+                                    font=TH.FONT_MONO_MED, activestyle="none", height=16)
         sb_d.config(command=self._lb_cible.yview)
-        self._lb_cible.grid(row=1, column=3, sticky="nsew")
-        sb_d.grid(row=1, column=4, sticky="ns")
+        sb_d.pack(side=tk.RIGHT, fill=tk.Y)
+        self._lb_cible.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._lb_cible.bind("<Double-1>", lambda e: self._voir_docs(self._lb_cible))
-        frame_listes.rowconfigure(1, weight=1)
-        frame_listes.columnconfigure(3, weight=1)
 
-        # Remplir les deux listes
         for emp in self._employeurs:
             self._lb_sources.insert(tk.END, f"  {emp}")
             self._lb_cible.insert(tk.END, f"  {emp}")
 
-        # ── Boutons ───────────────────────────────────────────────────────
-        frame_btn = tk.Frame(self, pady=10)
-        frame_btn.pack()
-        tk.Button(frame_btn, text="✔ Fusionner",
-                  bg="#1976D2", fg="white", width=16, pady=5,
-                  command=self._appliquer).pack(side=tk.LEFT, padx=8)
-        tk.Button(frame_btn, text="Annuler",
-                  command=self.destroy, width=12, pady=5).pack(side=tk.LEFT, padx=8)
+        self._lbl_statut = TH.libelle(page, "", "petit")
+        self._lbl_statut.pack(pady=(10, 0))
 
-        self._lbl_statut = tk.Label(self, text="", fg="#555", font=("", 8))
-        self._lbl_statut.pack(pady=(0, 6))
+        frame_btn = tk.Frame(page, bg=TH.SURFACE)
+        frame_btn.pack(pady=(8, 0))
+        TH.bouton(frame_btn, "Fusionner", self._appliquer, principal=True).pack(
+            side=tk.LEFT, padx=6)
+        TH.bouton(frame_btn, "Annuler", self.destroy).pack(side=tk.LEFT, padx=6)
 
         self._lb_sources.bind("<<ListboxSelect>>", self._maj_statut)
         self._lb_cible.bind("<<ListboxSelect>>",   self._maj_statut)
@@ -122,9 +124,10 @@ class DialogueFusionEmployeurs(tk.Toplevel):
             srcs  = [s for s in sources if s != cible]
             if srcs:
                 self._lbl_statut.config(
-                    text=f"{len(srcs)} source(s) → \"{cible}\"", fg="#1565C0")
+                    text=f"{len(srcs)} source(s) → \"{cible}\"", fg=TH.PRIMARY)
                 return
-        self._lbl_statut.config(text="Sélectionnez des sources (gauche) et une cible (droite)", fg="#888")
+        self._lbl_statut.config(text="Sélectionnez des sources (gauche) et une cible (droite)",
+                                fg=TH.TEXT_MUTED)
 
     def _voir_docs(self, listbox: tk.Listbox):
         """Ouvre une fenêtre listant les PDFs liés à l'employeur double-cliqué."""
@@ -146,8 +149,9 @@ class DialogueFusionEmployeurs(tk.Toplevel):
         dlg = tk.Toplevel(self)
         dlg.title(f"Documents — {emp} ({len(pdfs)} fichier(s))")
         dlg.geometry("700x340")
-        sb = tk.Scrollbar(dlg)
-        lb = tk.Listbox(dlg, yscrollcommand=sb.set, font=("Consolas", 9), height=18)
+        dlg.configure(bg=TH.SURFACE)
+        sb = ttk.Scrollbar(dlg)
+        lb = tk.Listbox(dlg, yscrollcommand=sb.set, font=TH.FONT_MONO, height=18)
         sb.config(command=lb.yview)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         lb.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
@@ -159,8 +163,7 @@ class DialogueFusionEmployeurs(tk.Toplevel):
                 import os
                 os.startfile(pdfs[lb.curselection()[0]])
         lb.bind("<Double-1>", _ouvrir)
-        tk.Label(dlg, text="Double-clic pour ouvrir un fichier",
-                 fg="#888", font=("", 8)).pack(pady=(0, 6))
+        TH.libelle(dlg, "Double-clic pour ouvrir un fichier", "petit").pack(pady=(0, 6))
 
     def _appliquer(self):
         sources_idx = self._lb_sources.curselection()
@@ -196,64 +199,54 @@ class OngletEmployeurs(tk.Frame):
 
     def __init__(self, parent, **kwargs):
         super().__init__(parent, **kwargs)
+        self.configure(bg=TH.SURFACE)
         self._employeurs = charger_employeurs()
         self._construire()
 
     def _construire(self):
-        # En-tete explicatif
-        tk.Label(self,
-                 text="Les noms de cette liste sont recherches directement dans chaque document.\n"
-                      "Ils ont priorite sur la detection automatique. "
-                      "Double-clic pour modifier.",
-                 fg="#555", font=("", 9), justify="left").pack(padx=14, pady=(10, 4), anchor="w")
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        # Saisie rapide en haut
-        frame_saisie = tk.Frame(self, pady=4)
-        frame_saisie.pack(fill=tk.X, padx=14)
-        tk.Label(frame_saisie, text="Ajouter un employeur :", width=20, anchor="w").pack(side=tk.LEFT)
+        entete, _sous, actions = TH.entete_page(
+            page, "Employeurs",
+            "Ces noms sont cherchés dans chaque document et priment sur la détection "
+            "automatique. Double-clic pour modifier.")
+        entete.pack(fill=tk.X)
+        TH.bouton(actions, "Fusionner des doublons…", self._fusionner_doublons).pack(
+            side=tk.RIGHT, padx=(8, 0))
+        TH.bouton(actions, "Scanner les documents", self._scanner_depuis_docs).pack(
+            side=tk.RIGHT)
+
+        saisie = tk.Frame(page, bg=TH.SURFACE)
+        saisie.pack(fill=tk.X, pady=(16, 12))
+        TH.libelle(saisie, "Ajouter un employeur", "secondaire").pack(side=tk.LEFT)
         self.var_nom = tk.StringVar()
-        entry = tk.Entry(frame_saisie, textvariable=self.var_nom, width=40, font=("", 10))
-        entry.pack(side=tk.LEFT, padx=6, fill=tk.X, expand=True)
+        entry = tk.Entry(saisie, textvariable=self.var_nom, font=TH.FONT_BASE)
+        entry.pack(side=tk.LEFT, padx=10, fill=tk.X, expand=True, ipady=4)
         entry.bind("<Return>", lambda e: self._ajouter())
-        tk.Button(frame_saisie, text="  Ajouter  ",
-                  command=self._ajouter,
-                  bg="#1976D2", fg="white", font=("", 9, "bold")).pack(side=tk.LEFT, padx=4)
+        TH.bouton(saisie, "Ajouter", self._ajouter, principal=True).pack(side=tk.LEFT)
 
-        ttk.Separator(self, orient=tk.HORIZONTAL).pack(fill=tk.X, padx=14, pady=4)
-
-        # Liste principale
-        frame_liste = tk.Frame(self)
-        frame_liste.pack(fill=tk.BOTH, expand=True, padx=14, pady=2)
-
-        scrollbar = tk.Scrollbar(frame_liste)
+        carte = TH.Carte(page, padding=14)
+        carte.pack(fill=tk.X)
+        zone = tk.Frame(carte.inner, bg=TH.CARD)
+        zone.pack(fill=tk.BOTH, expand=True)
+        scrollbar = ttk.Scrollbar(zone)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-
         self.listbox = tk.Listbox(
-            frame_liste, yscrollcommand=scrollbar.set,
-            selectmode=tk.SINGLE, font=("Consolas", 11),
-            activestyle="dotbox", height=18,
+            zone, yscrollcommand=scrollbar.set,
+            selectmode=tk.SINGLE, font=TH.FONT_MONO_MED,
+            activestyle="none", height=18,
         )
         self.listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.config(command=self.listbox.yview)
         self.listbox.bind("<Double-1>", lambda e: self._editer())
 
-        # Boutons d action
-        frame_btn = tk.Frame(self, pady=6)
-        frame_btn.pack(fill=tk.X, padx=14)
-        tk.Button(frame_btn, text="Modifier",
-                  command=self._editer, width=12).pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="Supprimer",
-                  command=self._supprimer, width=12,
-                  bg="#D32F2F", fg="white").pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="🔍 Scanner les documents",
-                  command=self._scanner_depuis_docs,
-                  bg="#1565C0", fg="white", padx=8).pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="🔀 Fusionner doublons...",
-                  command=self._fusionner_doublons,
-                  bg="#6A1B9A", fg="white", padx=8).pack(side=tk.LEFT, padx=4)
-
-        self.lbl_count = tk.Label(frame_btn, text="", fg="#555", font=("", 9))
-        self.lbl_count.pack(side=tk.RIGHT, padx=8)
+        pied = tk.Frame(page, bg=TH.SURFACE)
+        pied.pack(fill=tk.X, pady=(12, 0))
+        TH.bouton(pied, "Modifier", self._editer).pack(side=tk.LEFT)
+        TH.bouton(pied, "Supprimer", self._supprimer).pack(side=tk.LEFT, padx=(8, 0))
+        self.lbl_count = TH.libelle(pied, "", "petit")
+        self.lbl_count.pack(side=tk.RIGHT)
 
         self._rafraichir_liste()
 
