@@ -47,11 +47,13 @@ Votre tableau de bord ARE :
 - **Alerte seuil de rentabilité** : au-delà de 14 400 € brut (réel + prévisionnel) sur la
   période, le programme signale qu'il n'est plus rentable de déclarer en intermittent
 - **Calculer ARE & Congés Spectacle** : détail complet de l'estimation
-- **📅 Fenêtre 12 mois & réexamen** : seules les heures des 12 mois avant la fin du dernier
-  contrat comptent. La fenêtre affiche l'allocation journalière actuelle (brut/net), les jours
-  restants jusqu'à la date anniversaire, les heures dans la fenêtre et celles qui manquent pour
-  507 h, la date à laquelle chaque contrat sort du calcul (sa date de début + 12 mois), et une
-  simulation avec les contrats prévisionnels. Ce sont des estimations
+- **Droit d'option** : vous saisissez l'allocation journalière et les jours restants de votre
+  chômage régime général (champs vides au départ, gardés sur votre PC). La fenêtre calcule le
+  nouveau droit intermittent sur les 12 mois avant la fin du dernier contrat (heures/507, heures
+  manquantes, AJ brute/nette, date de sortie de chaque contrat = sa date de début + 12 mois) et
+  indique si l'option semble possible : 507 h et soit AJ régime général ≤ 20 €, soit nouveau
+  montant global ≥ 30 % au-dessus du reliquat. Simulation possible avec les prévisionnels.
+  Ce sont des estimations
 
 ### 3. Historique & Contrats futurs
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :

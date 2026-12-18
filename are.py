@@ -42,8 +42,13 @@ ANNEXE_PARAMS = {
 # Hours per worked day used by France Travail for the SJM
 DIVISEUR_JOURS = {"8": 8, "10": 10}
 
-# Non-paid days in a month = hours worked x coeff / divisor (annexe 8: 1.4/8, annexe 10: 1.3/10)
-COEFF_JOURS_NON_INDEMNISABLES = {"8": 1.4, "10": 1.3}
+# Droit d'option (régime général -> annexes 8/10), convention 15/11/2024 annexe 10 art. 26 §2:
+# allowed with 507 h if the remaining general AJ <= 20 EUR, or if the new global
+# amount is at least 30 % above the global amount of the remaining general rights.
+OPTION_AJ_MAX = 20.0
+OPTION_MAJORATION = 0.30
+# Assumption: an intermittent right lasts 12 months (until the date anniversaire)
+OPTION_JOURS_INTERMITTENT = 365
 
 MOIS_FENETRE = 12
 
@@ -224,28 +229,25 @@ def prochaine_sortie(contrats: list, apres) -> tuple:
     return d, sorties[d]
 
 
-def prochaine_date_anniversaire(jj_mm: str, aujourd_hui: date) -> date | None:
-    """Next occurrence (today included) of a 'JJ/MM' date anniversaire."""
-    try:
-        jour, mois = int(jj_mm[:2]), int(jj_mm[3:5])
-        d = date(aujourd_hui.year, mois, jour)
-    except (ValueError, TypeError, IndexError):
-        return None
-    return d if d >= aujourd_hui else ajouter_mois(d, 12)
-
-
-def jours_non_indemnisables(heures: float, annexe: str) -> float:
-    coeff = COEFF_JOURS_NON_INDEMNISABLES.get(annexe, COEFF_JOURS_NON_INDEMNISABLES["8"])
-    return heures * coeff / DIVISEUR_JOURS.get(annexe, 8) if heures > 0 else 0.0
-
-
-def jours_restants(aujourd_hui: date, date_anniversaire: date,
-                   heures_a_venir: float = 0.0, annexe: str = "8") -> int:
-    """Paid days left until the date anniversaire, minus days not paid for future work."""
-    if not date_anniversaire or date_anniversaire <= aujourd_hui:
-        return 0
-    calendaires = (date_anniversaire - aujourd_hui).days
-    return max(0, math.floor(calendaires - jours_non_indemnisables(heures_a_venir, annexe)))
+def droit_option(heures: float, aj_general: float, jours_general: float,
+                 aj_intermittent: float,
+                 jours_intermittent: int = OPTION_JOURS_INTERMITTENT) -> dict:
+    """Estimate whether the droit d'option is open (pure, no I/O)."""
+    global_general = max(0.0, aj_general) * max(0.0, jours_general)
+    global_inter = max(0.0, aj_intermittent) * jours_intermittent
+    heures_ok = heures >= SEUIL_HEURES
+    aj_ok = 0 < aj_general <= OPTION_AJ_MAX
+    seuil = global_general * (1 + OPTION_MAJORATION)
+    montant_ok = global_general > 0 and global_inter >= seuil
+    return {
+        "possible": heures_ok and (aj_ok or montant_ok),
+        "heures_ok": heures_ok,
+        "aj_ok": aj_ok,
+        "montant_ok": montant_ok,
+        "global_general": global_general,
+        "global_intermittent": global_inter,
+        "seuil_montant": seuil,
+    }
 
 
 def meilleure_aj(nht: float, sr: float, annexe_cfg: str, taux_csg: str = "plein") -> tuple:

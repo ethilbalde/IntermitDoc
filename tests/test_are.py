@@ -157,23 +157,31 @@ def test_prochaine_sortie_groups_hours():
     assert d == date(2027, 2, 1) and h == 20
 
 
-def test_prochaine_date_anniversaire():
-    assert are.prochaine_date_anniversaire("28/03", date(2026, 12, 18)) == date(2027, 3, 28)
-    assert are.prochaine_date_anniversaire("28/03", date(2026, 3, 28)) == date(2026, 3, 28)
-    assert are.prochaine_date_anniversaire("", date(2026, 1, 1)) is None
+def test_droit_option_needs_507h():
+    r = are.droit_option(400, 15, 100, 80)
+    assert not r["possible"] and r["aj_ok"]
 
 
-def test_jours_non_indemnisables():
-    assert are.jours_non_indemnisables(110, "8") == pytest.approx(19.25)
-    assert are.jours_non_indemnisables(100, "10") == pytest.approx(13)
+def test_droit_option_low_general_aj():
+    r = are.droit_option(510, 20, 300, 40)
+    assert r["possible"] and r["aj_ok"]
 
 
-def test_jours_restants():
-    today = date(2026, 12, 18)
-    anniv = date(2027, 3, 28)
-    assert are.jours_restants(today, anniv) == 100
-    assert are.jours_restants(today, anniv, heures_a_venir=80) == 86
-    assert are.jours_restants(anniv, anniv) == 0
+def test_droit_option_global_amount_30_percent():
+    # general: 50 x 200 = 10 000 ; intermittent: 40 x 365 = 14 600 >= 13 000
+    r = are.droit_option(600, 50, 200, 40)
+    assert r["possible"] and r["montant_ok"] and not r["aj_ok"]
+    assert r["seuil_montant"] == pytest.approx(13000)
+
+
+def test_droit_option_refused_when_not_enough_gain():
+    r = are.droit_option(600, 50, 300, 40)
+    assert not r["possible"]
+
+
+def test_droit_option_empty_general():
+    r = are.droit_option(600, 0, 0, 40)
+    assert not r["possible"]
 
 
 def test_meilleure_aj_picks_best_annexe():
