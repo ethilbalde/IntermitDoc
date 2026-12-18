@@ -307,7 +307,7 @@ class OngletSuivi(tk.Frame):
     def _construire(self):
         cfg_init = self._cfg_getter()
         today = _date_today.today()
-        # Inputs live in the "Changer de période…" dialog; the variables stay here
+        # Inputs live in the "Date anniversaire…" dialog; the variables stay here
         self.var_dossier = tk.StringVar()
         self.var_date_ann_suivi = tk.StringVar(value=cfg_init.get("date_anniversaire", ""))
         self.var_date_debut = tk.StringVar(value=str(today.replace(year=today.year - 1)))
@@ -335,7 +335,7 @@ class OngletSuivi(tk.Frame):
         droite = tk.Frame(entete, bg=TH.SURFACE)
         droite.pack(side=tk.RIGHT, anchor="n", pady=(8, 0))
         TH.Bouton(droite, "Actualiser", self._actualiser, variante="fort").pack(side=tk.RIGHT)
-        TH.Bouton(droite, "Changer de période…", self._ouvrir_periode).pack(
+        TH.Bouton(droite, "Date anniversaire…", self._ouvrir_periode).pack(
             side=tk.RIGHT, padx=(0, 10))
 
         # ── Carte principale : heures ─────────────────────────────────────
@@ -460,7 +460,7 @@ class OngletSuivi(tk.Frame):
         date_ann_str = self._cfg_getter().get("date_anniversaire", "").strip()
         urgence, couleur = "", TH.TEXT_SECONDARY
         if not date_ann_str:
-            suite = "Date anniversaire non définie (Changer de période…)."
+            suite = "Date anniversaire non définie (bouton « Date anniversaire… »)."
         else:
             try:
                 jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
@@ -849,7 +849,7 @@ class DialoguePeriode(tk.Toplevel):
     def __init__(self, onglet: "OngletSuivi"):
         super().__init__(onglet)
         self._onglet = onglet
-        self.title("Changer de période")
+        self.title("Date anniversaire")
         self.configure(bg=TH.SURFACE)
         self.resizable(False, False)
         self.transient(onglet.winfo_toplevel())
