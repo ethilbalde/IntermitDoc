@@ -324,9 +324,9 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         self.notebook.add(self.tab_analyse, text="  Analyser & Classer  ")
         self._construire_onglet_analyse(self.tab_analyse)
 
-        # ---- Tab 2 : Suivi Intermittent ----
+        # ---- Tab 2 : Mes droits ----
         self.tab_suivi = OngletSuivi(self.notebook, cfg_getter=lambda: self.cfg)
-        self.notebook.add(self.tab_suivi, text="  Suivi Intermittent  ")
+        self.notebook.add(self.tab_suivi, text="  Mes droits  ")
 
         # ---- Tab 3 : Historique ----
         self.tab_historique = OngletHistorique(self.notebook, cfg_getter=lambda: self.cfg)

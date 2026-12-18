@@ -37,7 +37,7 @@ Unedic (« Nombre d'HEURES effectuées », « salaire brut soumis à la contribu
 d'assurance chômage »). Chaque document déjà traité est reconnu — pas de doublon possible.
 Vous vérifiez, corrigez si besoin, puis classez d'un clic.
 
-### 2. Suivi Intermittent
+### 2. Mes droits
 Votre tableau de bord ARE :
 - **Période automatique** calculée depuis votre date anniversaire
 - **Jauge 507 h** : vos heures réelles + prévisionnelles vers le seuil de renouvellement
@@ -47,6 +47,11 @@ Votre tableau de bord ARE :
 - **Alerte seuil de rentabilité** : au-delà de 14 400 € brut (réel + prévisionnel) sur la
   période, le programme signale qu'il n'est plus rentable de déclarer en intermittent
 - **Calculer ARE & Congés Spectacle** : détail complet de l'estimation
+- **📅 Fenêtre 12 mois & réexamen** : seules les heures des 12 mois avant la fin du dernier
+  contrat comptent. La fenêtre affiche l'allocation journalière actuelle (brut/net), les jours
+  restants jusqu'à la date anniversaire, les heures dans la fenêtre et celles qui manquent pour
+  507 h, la date à laquelle chaque contrat sort du calcul (sa date de début + 12 mois), et une
+  simulation avec les contrats prévisionnels. Ce sont des estimations
 
 ### 3. Historique & Contrats futurs
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
@@ -115,7 +120,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Suivi ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 2 — Suivi Intermittent: ARE tracking, ARE calculation, PDF report."""
+"""Tab 2 — Mes droits: ARE tracking, ARE calculation, 12-month window, PDF report."""
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from datetime import date as _date_today
@@ -17,6 +17,22 @@ from ui.commun import (
     _DialogueRapportDedup,
     DialogueRapport,
 )
+
+def _prevs_en_docs(prevs: list) -> list:
+    """Prévisionnels store the day only: rebuild full ISO dates from annee + mois."""
+    docs = []
+    for p in prevs:
+        d = {**p, "type": p.get("type", "AEM")}
+        a, mo, dd_raw = d.get("annee", ""), d.get("mois", ""), d.get("date_debut", "")
+        df_raw = d.get("date_fin", dd_raw)
+        if a and mo and dd_raw and len(dd_raw) == 2:
+            d["date_debut"] = f"{a}-{mo}-{dd_raw}"
+            d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
+        if "salaire" not in d:
+            d["salaire"] = d.get("salaire_brut", "")
+        docs.append(d)
+    return docs
+
 
 def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
                     annexe: str = "8", taux_csg: str = "plein") -> dict:
@@ -264,7 +280,7 @@ def _generer_pdf_bilan(chemin_dest: str, stats: dict,
 
 
 # ---------------------------------------------------------------------------
-# Onglet Suivi Intermittent
+# Onglet Mes droits
 # ---------------------------------------------------------------------------
 class OngletSuivi(tk.Frame):
     """Tableau de bord du suivi des droits intermittent."""
@@ -427,6 +443,11 @@ class OngletSuivi(tk.Frame):
         tk.Button(frame_bas, text="Calculer ARE & Congés Spectacle",
                   command=self._ouvrir_calcul_are,
                   bg="#E65100", fg="white",
+                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+
+        tk.Button(frame_bas, text="📅 Fenêtre 12 mois & réexamen",
+                  command=self._ouvrir_fenetre_12_mois,
+                  bg="#00695C", fg="white",
                   font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
 
         self.lbl_bas = tk.Label(frame_bas, text="",
@@ -598,15 +619,7 @@ class OngletSuivi(tk.Frame):
                                       taux_csg=taux_csg)
         # Stats combinées réel + prévisionnel (pour les jauges)
         # Reconstruct full ISO dates from annee+mois+day before filtering
-        docs_prev_comme_docs = []
-        for p in self._prevs:
-            d = {**p, "type": p.get("type", "AEM")}
-            a, mo, dd_raw = d.get("annee", ""), d.get("mois", ""), d.get("date_debut", "")
-            df_raw = d.get("date_fin", dd_raw)
-            if a and mo and dd_raw and len(dd_raw) == 2:
-                d["date_debut"] = f"{a}-{mo}-{dd_raw}"
-                d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
-            docs_prev_comme_docs.append(d)
+        docs_prev_comme_docs = _prevs_en_docs(self._prevs)
         self._stats_prev = _calculer_stats(
             self._docs_tous + docs_prev_comme_docs, d1, d2, annexe=annexe,
             taux_csg=taux_csg
@@ -850,6 +863,14 @@ class OngletSuivi(tk.Frame):
             return
         cfg = self._cfg_getter()
         dlg = DialogueCalculARE(self, self._stats, cfg)
+        dlg.focus_set()
+
+    def _ouvrir_fenetre_12_mois(self):
+        if not self._docs_tous:
+            messagebox.showwarning("Aucune donnée",
+                                   "Actualisez d'abord le suivi avant de calculer.")
+            return
+        dlg = DialogueFenetre12Mois(self, self._docs_tous, self._prevs, self._cfg_getter())
         dlg.focus_set()
 
     def _exporter_pdf(self):
@@ -1339,3 +1360,196 @@ class DialogueCalculARE(tk.Toplevel):
                                   text=f"{aj_nette:.2f}€/j net",
                                   anchor="w", font=("", 8, "bold"),
                                   fill="#2E7D32")
+
+
+# ---------------------------------------------------------------------------
+# Fenêtre 12 mois & réexamen
+# ---------------------------------------------------------------------------
+
+class DialogueFenetre12Mois(tk.Toplevel):
+    """Current rights (AJ, days left) and next réexamen on the 12-month sliding window."""
+
+    COULEUR = "#00695C"
+
+    def __init__(self, parent, docs: list, prevs: list, cfg: dict):
+        super().__init__(parent)
+        self.title("Fenêtre 12 mois & réexamen")
+        self.geometry("900x720")
+        self.minsize(760, 600)
+        self._cfg = cfg
+        self._reels = [d for d in docs if d.get("type") == "AEM"]
+        self._prevs = [d for d in _prevs_en_docs(prevs) if d.get("type", "AEM") == "AEM"]
+        self.var_simuler = tk.BooleanVar(value=False)
+        self._construire()
+        self._calculer()
+
+    # ── Construction ─────────────────────────────────────────────────────────
+
+    def _construire(self):
+        hdr = tk.Frame(self, bg=self.COULEUR)
+        hdr.pack(fill=tk.X)
+        tk.Label(hdr, text="📅 Fenêtre 12 mois & réexamen", bg=self.COULEUR, fg="white",
+                 font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
+        tk.Label(hdr, text=f"Annexe {self._cfg.get('annexe', '8')} — valeurs {are.VALEURS_AU}",
+                 bg=self.COULEUR, fg="#B2DFDB", font=("", 9)).pack(side=tk.RIGHT, padx=14)
+
+        barre = tk.Frame(self, pady=4)
+        barre.pack(fill=tk.X, padx=12)
+        tk.Checkbutton(barre, text="Simuler avec mes contrats prévisionnels",
+                       variable=self.var_simuler,
+                       command=self._calculer).pack(side=tk.LEFT)
+
+        self._frame_blocs = tk.Frame(self)
+        self._frame_blocs.pack(fill=tk.X, padx=12)
+        self._frame_blocs.grid_columnconfigure(0, weight=1)
+        self._frame_blocs.grid_columnconfigure(1, weight=1)
+
+        frame_liste = tk.Frame(self)
+        frame_liste.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
+        colonnes = ("debut", "fin", "employeur", "heures", "brut", "sortie", "statut")
+        titres = ("Début", "Fin", "Employeur", "Heures", "Brut €", "Sort le", "Statut")
+        largeurs = (85, 85, 220, 60, 80, 85, 160)
+        self._tree = ttk.Treeview(frame_liste, columns=colonnes, show="headings", height=10)
+        for col, titre, larg in zip(colonnes, titres, largeurs):
+            self._tree.heading(col, text=titre)
+            self._tree.column(col, width=larg, anchor="w" if col == "employeur" else "center")
+        scroll = ttk.Scrollbar(frame_liste, orient=tk.VERTICAL, command=self._tree.yview)
+        self._tree.configure(yscrollcommand=scroll.set)
+        self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self._tree.tag_configure("sorti", foreground="#9E9E9E")
+        self._tree.tag_configure("prochain", foreground="#E65100")
+        self._tree.tag_configure("previsionnel", foreground="#7B1FA2")
+
+        pied = tk.Frame(self, relief=tk.RIDGE, bd=1, pady=6)
+        pied.pack(fill=tk.X)
+        tk.Label(pied,
+                 text="⚠  Estimations : seul France Travail calcule vos droits exacts. "
+                      "Hypothèses : heures et salaires des AEM uniquement ; un contrat commencé "
+                      "avant la fenêtre n'est pas compté ;\njours restants = jours jusqu'à la date "
+                      "anniversaire moins les jours travaillés (heures × 1,4 / 8 en annexe 8, "
+                      "× 1,3 / 10 en annexe 10).",
+                 font=("", 8), fg="#B71C1C", justify=tk.CENTER, wraplength=860).pack()
+        tk.Button(pied, text="Fermer", command=self.destroy, padx=14, pady=4).pack(pady=4)
+
+    def _bloc(self, colonne: int, titre: str) -> tk.Frame:
+        cadre = tk.LabelFrame(self._frame_blocs, text=titre, font=("", 10, "bold"),
+                              fg=self.COULEUR, padx=10, pady=6)
+        cadre.grid(row=0, column=colonne, sticky="nsew", padx=4, pady=4)
+        return cadre
+
+    @staticmethod
+    def _ligne(parent, label: str, valeur: str, couleur: str = "#1565C0", gras: bool = False):
+        row = tk.Frame(parent)
+        row.pack(fill=tk.X, pady=1)
+        tk.Label(row, text=label, anchor="w", font=("", 9)).pack(side=tk.LEFT)
+        tk.Label(row, text=valeur, anchor="e", fg=couleur,
+                 font=("", 9, "bold") if gras else ("", 9)).pack(side=tk.RIGHT)
+
+    # ── Calcul ──────────────────────────────────────────────────────────────
+
+    def _calculer(self):
+        for w in self._frame_blocs.winfo_children():
+            w.destroy()
+        aujourd_hui = _date_today.today()
+        annexe_cfg = self._cfg.get("annexe", "8")
+        annexe = annexe_cfg if annexe_cfg in ("8", "10") else "8"
+        taux_csg = self._cfg.get("taux_csg", "plein")
+        anniv = are.prochaine_date_anniversaire(self._cfg.get("date_anniversaire", ""),
+                                                aujourd_hui)
+        simuler = self.var_simuler.get()
+        contrats_reexamen = self._reels + (self._prevs if simuler else [])
+
+        self._bloc_actuel(aujourd_hui, anniv, annexe_cfg, annexe, taux_csg, simuler)
+        fenetre = self._bloc_reexamen(aujourd_hui, anniv, contrats_reexamen,
+                                      annexe_cfg, taux_csg, simuler)
+        self._remplir_liste(fenetre, aujourd_hui)
+
+    def _bloc_actuel(self, aujourd_hui, anniv, annexe_cfg, annexe, taux_csg, simuler):
+        if not anniv:
+            cadre = self._bloc(0, "Mes droits actuels")
+            tk.Label(cadre, text="Renseignez la date anniversaire (JJ/MM)\n"
+                                 "dans l'onglet Mes droits.", fg="#C62828").pack()
+            return
+        cadre = self._bloc(0, f"Mes droits actuels (jusqu'au {anniv:%d/%m/%Y})")
+        # Rights being paid were computed at the previous date anniversaire
+        anniv_prec = are.ajouter_mois(anniv, -12)
+        ouverture = are.fenetre_reference(self._reels, date_limite=anniv_prec)
+        if ouverture["heures"] <= 0:
+            tk.Label(cadre, text="Aucun AEM trouvé avant le "
+                                 f"{anniv_prec:%d/%m/%Y} pour estimer l'AJ actuelle.",
+                     fg="#C62828", wraplength=380).pack()
+            return
+        brute, nette, _ = are.meilleure_aj(ouverture["heures"], ouverture["salaire"],
+                                           annexe_cfg, taux_csg)
+        heures_a_venir = 0.0
+        if simuler:
+            heures_a_venir = sum(
+                are._float(p.get("heures")) for p in self._prevs
+                if str(aujourd_hui) <= p.get("date_debut", "") and p.get("date_fin", "") < str(anniv))
+        jours = are.jours_restants(aujourd_hui, anniv, heures_a_venir, annexe)
+
+        self._ligne(cadre, "Allocation journalière brute (estimation)", f"{brute:.2f} €", gras=True)
+        self._ligne(cadre, "Allocation journalière nette (estimation)", f"{nette:.2f} €",
+                    couleur="#2E7D32", gras=True)
+        self._ligne(cadre, "Jours restants (estimation)", f"{jours} j", gras=True)
+        self._ligne(cadre, "Total restant brut / net",
+                    f"{brute * jours:,.0f} € / {nette * jours:,.0f} €".replace(",", " "))
+        note = ("en retirant les jours de vos prévisionnels" if simuler
+                else "si vous ne travaillez plus d'ici là")
+        tk.Label(cadre, text=f"Jours restants {note}.\nAJ estimée sur les AEM du "
+                             f"{ouverture['debut']:%d/%m/%Y} au {ouverture['fin']:%d/%m/%Y}.",
+                 font=("", 8), fg=TH.TEXT_MUTED, justify=tk.LEFT).pack(anchor="w", pady=(4, 0))
+
+    def _bloc_reexamen(self, aujourd_hui, anniv, contrats, annexe_cfg, taux_csg, simuler):
+        titre = f"Au prochain réexamen ({anniv:%d/%m/%Y})" if anniv else "Au prochain réexamen"
+        cadre = self._bloc(1, titre)
+        fenetre = are.fenetre_reference(contrats, date_limite=anniv)
+        if not fenetre["fin"]:
+            tk.Label(cadre, text="Aucun contrat à analyser.", fg="#C62828").pack()
+            return fenetre
+        heures = fenetre["heures"]
+        ok = heures >= are.SEUIL_HEURES
+        self._ligne(cadre, "Fenêtre de 12 mois",
+                    f"{fenetre['debut']:%d/%m/%Y} → {fenetre['fin']:%d/%m/%Y}")
+        self._ligne(cadre, "Heures dans la fenêtre",
+                    f"{heures:.0f} h / {are.SEUIL_HEURES} h",
+                    couleur="#2E7D32" if ok else "#C62828", gras=True)
+        if not ok:
+            self._ligne(cadre, "Heures manquantes", f"{are.SEUIL_HEURES - heures:.0f} h",
+                        couleur="#C62828", gras=True)
+        if heures > 0:
+            brute, nette, _ = are.meilleure_aj(heures, fenetre["salaire"], annexe_cfg, taux_csg)
+            libelle = "AJ brute / nette (estimation)" if ok else "AJ si 507 h atteintes"
+            self._ligne(cadre, libelle, f"{brute:.2f} € / {nette:.2f} €")
+        sortie, h_sortie = are.prochaine_sortie(fenetre["retenus"], aujourd_hui)
+        if sortie:
+            self._ligne(cadre, "Prochaine sortie de la fenêtre",
+                        f"{h_sortie:.0f} h le {sortie:%d/%m/%Y}", couleur="#E65100", gras=True)
+        if simuler:
+            tk.Label(cadre, text="Prévisionnels inclus dans ce calcul.",
+                     font=("", 8), fg="#7B1FA2").pack(anchor="w", pady=(4, 0))
+        return fenetre
+
+    def _remplir_liste(self, fenetre: dict, aujourd_hui):
+        self._tree.delete(*self._tree.get_children())
+        retenus = {id(c) for c in fenetre.get("retenus", [])}
+        prochaine, _ = are.prochaine_sortie(fenetre.get("retenus", []), aujourd_hui)
+        prevs_ids = {id(p) for p in self._prevs}
+        lignes = sorted(self._reels + self._prevs, key=lambda c: c.get("date_debut", ""),
+                        reverse=True)
+        for c in lignes:
+            sortie = are.date_sortie_fenetre(c.get("date_debut"))
+            if id(c) in prevs_ids:
+                statut, tag = ("⏳ Prévisionnel (compté)" if id(c) in retenus
+                               else "⏳ Prévisionnel"), "previsionnel"
+            elif id(c) in retenus:
+                statut, tag = "✓ Compté", ""
+                if sortie and sortie == prochaine:
+                    statut, tag = "⚠ Sort bientôt", "prochain"
+            else:
+                statut, tag = "✗ Hors fenêtre", "sorti"
+            self._tree.insert("", tk.END, tags=(tag,) if tag else (), values=(
+                c.get("date_debut", ""), c.get("date_fin", ""), c.get("employeur", ""),
+                c.get("heures", ""), c.get("salaire", ""),
+                f"{sortie:%d/%m/%Y}" if sortie else "", statut))

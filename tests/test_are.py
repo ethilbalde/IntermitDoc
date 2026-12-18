@@ -104,3 +104,79 @@ def test_rappel_annuel_missing_value_not_due():
 def test_message_rappel_mentions_current_csg_rate():
     msg = are.message_rappel_annuel(2027, "reduit")
     assert "2027" in msg and "3,8" in msg
+
+
+# ---------------------------------------------------------------------------
+# 12-month sliding window
+# ---------------------------------------------------------------------------
+from datetime import date
+
+
+def _c(debut, fin, heures=10, salaire=100):
+    return {"date_debut": debut, "date_fin": fin, "heures": str(heures), "salaire": str(salaire)}
+
+
+def test_ajouter_mois_end_of_month():
+    assert are.ajouter_mois(date(2026, 1, 31), 1) == date(2026, 2, 28)
+    assert are.ajouter_mois(date(2024, 2, 29), 12) == date(2025, 2, 28)
+    assert are.ajouter_mois(date(2026, 3, 15), -12) == date(2025, 3, 15)
+
+
+def test_date_sortie_fenetre():
+    assert are.date_sortie_fenetre("2026-04-10") == date(2027, 4, 10)
+    assert are.date_sortie_fenetre("") is None
+
+
+def test_fenetre_reference_drops_old_contracts():
+    contrats = [_c("2025-01-05", "2025-01-06", 20),
+                _c("2025-06-01", "2025-06-02", 30),
+                _c("2026-03-01", "2026-03-10", 40)]
+    f = are.fenetre_reference(contrats)
+    assert f["fin"] == date(2026, 3, 10)
+    assert f["debut"] == date(2025, 3, 11)
+    assert f["heures"] == 70
+    assert len(f["exclus"]) == 1
+
+
+def test_fenetre_reference_respects_limit():
+    contrats = [_c("2026-01-01", "2026-01-02", 10), _c("2026-05-01", "2026-05-02", 99)]
+    f = are.fenetre_reference(contrats, date_limite=date(2026, 3, 28))
+    assert f["fin"] == date(2026, 1, 2)
+    assert f["heures"] == 10
+
+
+def test_fenetre_reference_empty():
+    f = are.fenetre_reference([])
+    assert f["fin"] is None and f["heures"] == 0
+
+
+def test_prochaine_sortie_groups_hours():
+    contrats = [_c("2026-02-01", "2026-02-01", 8), _c("2026-02-01", "2026-02-02", 12),
+                _c("2026-05-01", "2026-05-01", 5)]
+    d, h = are.prochaine_sortie(contrats, date(2026, 12, 18))
+    assert d == date(2027, 2, 1) and h == 20
+
+
+def test_prochaine_date_anniversaire():
+    assert are.prochaine_date_anniversaire("28/03", date(2026, 12, 18)) == date(2027, 3, 28)
+    assert are.prochaine_date_anniversaire("28/03", date(2026, 3, 28)) == date(2026, 3, 28)
+    assert are.prochaine_date_anniversaire("", date(2026, 1, 1)) is None
+
+
+def test_jours_non_indemnisables():
+    assert are.jours_non_indemnisables(110, "8") == pytest.approx(19.25)
+    assert are.jours_non_indemnisables(100, "10") == pytest.approx(13)
+
+
+def test_jours_restants():
+    today = date(2026, 12, 18)
+    anniv = date(2027, 3, 28)
+    assert are.jours_restants(today, anniv) == 100
+    assert are.jours_restants(today, anniv, heures_a_venir=80) == 86
+    assert are.jours_restants(anniv, anniv) == 0
+
+
+def test_meilleure_aj_picks_best_annexe():
+    brute, nette, annexe = are.meilleure_aj(600, 15000, "8+10", "reduit")
+    assert brute == max(are.aj_brute(600, 15000, "8")[0], are.aj_brute(600, 15000, "10")[0])
+    assert nette <= brute

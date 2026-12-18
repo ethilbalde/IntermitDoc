@@ -31,12 +31,12 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (99 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (109 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 
 1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
-2. **Suivi Intermittent** — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, heures glissantes, alerte seuil 14 400€
+2. **Mes droits** (ex-Suivi Intermittent, renommé 2026-12-18) — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, alerte seuil 14 400€ ; bouton « 📅 Fenêtre 12 mois & réexamen » → `DialogueFenetre12Mois` (fenêtre glissante = 12 mois avant la fin du dernier contrat, calculs purs dans `are.fenetre_reference`, `prochaine_sortie`, `jours_restants`, `meilleure_aj`)
 3. **Historique & Contrats futurs** — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
 4. **Documents** — `onglet_documents.py` / `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
 4b. **Bilan par période** — `onglet_recap.py` / `OngletRecap` — tableau tous documents + prévisionnels par période ARE
@@ -44,7 +44,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 6. **Scan & Déplacement** — `onglet_scan.py` / `OngletScan` — scan dossier et déplacement en masse
 7. **Employeurs** — `onglet_employeurs.py` / `OngletEmployeurs` — CRUD liste employeurs
 
-Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — jugé non fonctionnel/confus par l'utilisateur (scannait un seul dossier mensuel, pas le dossier de base). L'estimation ARE (formule A+B+C) reste accessible depuis Suivi Intermittent → "Calculer ARE & Congés Spectacle".
+Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — jugé non fonctionnel/confus par l'utilisateur (scannait un seul dossier mensuel, pas le dossier de base). L'estimation ARE (formule A+B+C) reste accessible depuis Mes droits → "Calculer ARE & Congés Spectacle".
 
 ## Système de thèmes (theme.py)
 
