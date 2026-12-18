@@ -250,6 +250,38 @@ def droit_option(heures: float, aj_general: float, jours_general: float,
     }
 
 
+def jours_general_a_consommer(aj_general: float, jours_general: float,
+                               global_intermittent: float) -> int:
+    """General-regime days to use up so the new right reaches +30 % of what is left."""
+    if aj_general <= 0 or jours_general <= 0:
+        return 0
+    jours_max = global_intermittent / ((1 + OPTION_MAJORATION) * aj_general)
+    return max(0, math.ceil(jours_general - jours_max - 1e-9))
+
+
+def brut_manquant_option(nht: float, sr: float, annexe_cfg: str, seuil_global: float,
+                         jours_intermittent: int = OPTION_JOURS_INTERMITTENT):
+    """Extra gross salary (same hours) for the intermittent global amount to reach
+    `seuil_global`. None if out of reach (AJ ceiling)."""
+    aj_cible = seuil_global / jours_intermittent
+    if meilleure_aj(nht, sr, annexe_cfg)[0] >= aj_cible:
+        return 0.0
+    if aj_cible > PLAFOND_AJ:
+        return None
+    bas, haut = 0.0, 1.0
+    while meilleure_aj(nht, sr + haut, annexe_cfg)[0] < aj_cible:
+        haut *= 2
+        if haut > 10_000_000:
+            return None
+    for _ in range(60):
+        milieu = (bas + haut) / 2
+        if meilleure_aj(nht, sr + milieu, annexe_cfg)[0] >= aj_cible:
+            haut = milieu
+        else:
+            bas = milieu
+    return math.ceil(haut)
+
+
 def meilleure_aj(nht: float, sr: float, annexe_cfg: str, taux_csg: str = "plein") -> tuple:
     """(aj_brute, aj_nette, annexe) — for '8+10', keep the most favourable annexe."""
     annexes = ["8", "10"] if annexe_cfg == "8+10" else \

@@ -1375,7 +1375,7 @@ class DialogueDroitOption(tk.Toplevel):
     def __init__(self, parent, docs: list, prevs: list, cfg: dict):
         super().__init__(parent)
         self.title("Droit d'option")
-        self.geometry("920x740")
+        self.geometry("960x860")
         self.minsize(780, 620)
         self._cfg = cfg
         self._reels = [d for d in docs if d.get("type") == "AEM"]
@@ -1506,7 +1506,7 @@ class DialogueDroitOption(tk.Toplevel):
         if fenetre["heures"] > 0:
             brute = are.meilleure_aj(fenetre["heures"], fenetre["salaire"], annexe_cfg, taux_csg)[0]
         self._bloc_intermittent(fenetre, annexe_cfg, taux_csg, aujourd_hui)
-        self._bloc_option(fenetre["heures"], brute)
+        self._bloc_option(fenetre, brute, annexe_cfg)
         self._remplir_liste(fenetre, aujourd_hui)
 
     def _bloc_intermittent(self, fenetre, annexe_cfg, taux_csg, aujourd_hui):
@@ -1536,7 +1536,8 @@ class DialogueDroitOption(tk.Toplevel):
             tk.Label(cadre, text="Prévisionnels inclus dans ce calcul.",
                      font=("", 8), fg="#7B1FA2").pack(anchor="w", pady=(4, 0))
 
-    def _bloc_option(self, heures: float, aj_inter: float):
+    def _bloc_option(self, fenetre: dict, aj_inter: float, annexe_cfg: str):
+        heures = fenetre["heures"]
         cadre = self._bloc(1, "Droit d'option (estimation)")
         aj_rg = self._nombre(self.var_aj_rg.get()) or 0.0
         jours_rg = self._nombre(self.var_jours_rg.get()) or 0.0
@@ -1560,6 +1561,61 @@ class DialogueDroitOption(tk.Toplevel):
                    else "✗ Option probablement pas possible")
         tk.Label(cadre, text=verdict, font=("", 11, "bold"),
                  fg="#2E7D32" if r["possible"] else "#C62828").pack(anchor="w", pady=(6, 0))
+        if not r["possible"]:
+            self._pistes(cadre, r, aj_rg, jours_rg, fenetre, annexe_cfg)
+        self._schema(cadre, r)
+
+    def _pistes(self, cadre, r: dict, aj_rg: float, jours_rg: float,
+                fenetre: dict, annexe_cfg: str):
+        """What would make the option possible (same rule, estimates)."""
+        tk.Label(cadre, text="Pour y arriver (estimation) :", font=("", 9, "bold")).pack(
+            anchor="w", pady=(6, 0))
+        if not r["heures_ok"]:
+            self._ligne(cadre, "• Heures à faire", f"{are.SEUIL_HEURES - fenetre['heures']:.0f} h",
+                        couleur="#C62828", gras=True)
+        jours = are.jours_general_a_consommer(aj_rg, jours_rg, r["global_intermittent"])
+        if jours >= jours_rg:
+            self._ligne(cadre, "• ou consommer en régime général", "tout le reliquat",
+                        couleur="#E65100", gras=True)
+        else:
+            self._ligne(cadre, "• ou consommer en régime général",
+                        f"{jours} j (il en resterait {jours_rg - jours:.0f})",
+                        couleur="#E65100", gras=True)
+        if fenetre["heures"] > 0:
+            brut = are.brut_manquant_option(fenetre["heures"], fenetre["salaire"], annexe_cfg,
+                                            r["seuil_montant"])
+            texte = ("hors de portée (AJ plafonnée)" if brut is None
+                     else f"+ {self._euros(brut)} (mêmes heures)")
+            self._ligne(cadre, "• ou ajouter au brut intermittent", texte,
+                        couleur="#E65100", gras=True)
+
+    def _schema(self, cadre, r: dict):
+        """Three bars: remaining general rights, +30 % threshold, new intermittent right."""
+        barres = [
+            ("Reliquat régime général", r["global_general"], "#90A4AE"),
+            ("Seuil à dépasser (+30 %)", r["seuil_montant"], "#C62828"),
+            ("Nouveau droit intermittent", r["global_intermittent"],
+             "#2E7D32" if r["montant_ok"] else "#E65100"),
+        ]
+        maxi = max(v for _, v, _ in barres) or 1
+        larg, x0, h = 400, 165, 16
+        c = tk.Canvas(cadre, width=larg, height=len(barres) * (h + 8) + 36,
+                      highlightthickness=0, bg=cadre.cget("bg"))
+        c.pack(anchor="w", pady=(8, 0))
+        for i, (libelle, valeur, couleur) in enumerate(barres):
+            y = 4 + i * (h + 8)
+            longueur = int((larg - x0 - 70) * valeur / maxi)
+            c.create_text(x0 - 6, y + h / 2, text=libelle, anchor="e", font=("", 8),
+                          fill=TH.TEXT_PRIMARY)
+            c.create_rectangle(x0, y, x0 + max(2, longueur), y + h, fill=couleur, outline="")
+            c.create_text(x0 + longueur + 4, y + h / 2, text=self._euros(valeur),
+                          anchor="w", font=("", 8), fill=TH.TEXT_PRIMARY)
+        x_seuil = x0 + int((larg - x0 - 70) * r["seuil_montant"] / maxi)
+        y_bas = len(barres) * (h + 8)
+        c.create_line(x_seuil, 0, x_seuil, y_bas, fill="#C62828", dash=(3, 2))
+        c.create_text(4, y_bas + 4, anchor="nw", width=larg - 8, font=("", 8), fill=TH.TEXT_MUTED,
+                      text="La barre verte doit dépasser la ligne rouge. Consommer des jours "
+                           "raccourcit la barre grise et la rouge ; plus de brut allonge la verte.")
 
     def _remplir_liste(self, fenetre: dict, aujourd_hui):
         self._tree.delete(*self._tree.get_children())

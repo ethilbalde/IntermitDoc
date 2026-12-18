@@ -188,3 +188,24 @@ def test_meilleure_aj_picks_best_annexe():
     brute, nette, annexe = are.meilleure_aj(600, 15000, "8+10", "reduit")
     assert brute == max(are.aj_brute(600, 15000, "8")[0], are.aj_brute(600, 15000, "10")[0])
     assert nette <= brute
+
+
+def test_jours_general_a_consommer():
+    # general 50 x 300 = 15 000 ; intermittent 14 600 -> remaining must be <= 14 600 / 1.3 / 50 = 224.6 days
+    assert are.jours_general_a_consommer(50, 300, 14600) == 76
+    assert are.jours_general_a_consommer(50, 200, 14600) == 0
+    assert are.jours_general_a_consommer(0, 0, 14600) == 0
+
+
+def test_brut_manquant_option_reaches_threshold():
+    nht, sr = 600, 10000
+    aj0 = are.meilleure_aj(nht, sr, "8")[0]
+    seuil = (aj0 + 5) * 365
+    extra = are.brut_manquant_option(nht, sr, "8", seuil)
+    assert are.meilleure_aj(nht, sr + extra, "8")[0] * 365 >= seuil
+    assert are.meilleure_aj(nht, sr + extra - 2, "8")[0] * 365 < seuil
+
+
+def test_brut_manquant_option_zero_or_unreachable():
+    assert are.brut_manquant_option(600, 10000, "8", 1000) == 0.0
+    assert are.brut_manquant_option(600, 10000, "8", (are.PLAFOND_AJ + 1) * 365) is None

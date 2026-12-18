@@ -31,12 +31,12 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
 - `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
-- `tests/` — suite pytest (111 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
+- `tests/` — suite pytest (114 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
 
 1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
-2. **Mes droits** (ex-Suivi Intermittent, renommé 2026-12-18) — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, alerte seuil 14 400€ ; bouton « Droit d'option » → `DialogueDroitOption` : reliquat régime général saisi (clés config `rg_aj`, `rg_jours`, vides par défaut) vs nouveau droit intermittent sur la fenêtre glissante (12 mois avant la fin du dernier contrat) ; calculs purs dans `are.fenetre_reference`, `prochaine_sortie`, `meilleure_aj`, `droit_option` (507 h + AJ RG ≤ 20 € ou montant global ≥ +30 %, hypothèse AJ × 365 j)
+2. **Mes droits** (ex-Suivi Intermittent, renommé 2026-12-18) — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, alerte seuil 14 400€ ; bouton « Droit d'option » → `DialogueDroitOption` : reliquat régime général saisi (clés config `rg_aj`, `rg_jours`, vides par défaut) vs nouveau droit intermittent sur la fenêtre glissante (12 mois avant la fin du dernier contrat) ; calculs purs dans `are.fenetre_reference`, `prochaine_sortie`, `meilleure_aj`, `droit_option`, `jours_general_a_consommer`, `brut_manquant_option` (pistes si refus + schéma 3 barres ; 507 h + AJ RG ≤ 20 € ou montant global ≥ +30 %, hypothèse AJ × 365 j)
 3. **Historique & Contrats futurs** — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
 4. **Documents** — `onglet_documents.py` / `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
 4b. **Bilan par période** — `onglet_recap.py` / `OngletRecap` — tableau tous documents + prévisionnels par période ARE
