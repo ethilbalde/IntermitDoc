@@ -1371,10 +1371,20 @@ class DialogueDroitOption(tk.Toplevel):
     intermittent right estimated on the 12-month sliding window."""
 
     COULEUR = "#00695C"
+    SOURCES = (
+        ("France Travail : le droit d'option",
+         "https://www.francetravail.fr/spectacle/spectacle--intermittents/spectacle-droit-d-option.html"),
+        ("Unédic : annexe 10, art. 26 §2",
+         "https://www.unedic.org/la-reglementation/conventions-d-assurance-chomage/"
+         "annexe-10-au-reglement-annexe-a-la-convention-du-15-novembre-2024"),
+        ("Artcena : fenêtre de 12 mois",
+         "https://www.artcena.fr/artcena-juridique/droit-du-travail/assurance-chomage/"
+         "principales-regles-dindemnisation-au-titre-des-annexes-viii-et-x-de-la-convention-dassurance-chomage"),
+    )
 
     def __init__(self, parent, docs: list, prevs: list, cfg: dict):
         super().__init__(parent)
-        self.title("Droit d'option")
+        self.title("Droit d'option — estimation")
         self.geometry("980x900")
         self.minsize(780, 620)
         self._cfg = cfg
@@ -1441,13 +1451,26 @@ class DialogueDroitOption(tk.Toplevel):
         pied = tk.Frame(self, relief=tk.RIDGE, bd=1, pady=6)
         pied.pack(fill=tk.X)
         tk.Label(pied,
-                 text="⚠  Estimations : seul France Travail décide. Règle : 507 h sur les 12 mois avant "
+                 text="⚠  CE SONT DES ESTIMATIONS : seul France Travail décide. Règle : 507 h sur les 12 mois avant "
                       "la fin du dernier contrat, et soit AJ du régime général ≤ 20 €, soit nouveau "
                       "montant global ≥ 30 % au-dessus du reliquat.\nHypothèses : montant global "
                       "intermittent = AJ × 365 j ; heures et salaires des AEM uniquement ; un contrat "
                       "commencé avant la fenêtre n'est pas compté. L'option est irrévocable.",
                  font=("", 8), fg="#B71C1C", justify=tk.CENTER, wraplength=880).pack()
+        liens = tk.Frame(pied)
+        liens.pack()
+        tk.Label(liens, text="ℹ Sources :", font=("", 8, "bold")).pack(side=tk.LEFT)
+        for texte, url in self.SOURCES:
+            lien = tk.Label(liens, text=texte, font=("", 8, "underline"), fg="#1565C0",
+                            cursor="hand2")
+            lien.pack(side=tk.LEFT, padx=6)
+            lien.bind("<Button-1>", lambda _e, u=url: self._ouvrir_lien(u))
         tk.Button(pied, text="Fermer", command=self.destroy, padx=14, pady=4).pack(pady=4)
+
+    @staticmethod
+    def _ouvrir_lien(url: str):
+        import webbrowser
+        webbrowser.open(url)
 
     def _bloc(self, colonne: int, titre: str) -> tk.Frame:
         cadre = tk.LabelFrame(self._frame_blocs, text=titre, font=("", 10, "bold"),
