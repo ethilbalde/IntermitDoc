@@ -12,7 +12,8 @@ try:
 except ImportError:
     DND_DISPONIBLE = False
 
-from version import __version__
+import webbrowser
+from version import __version__, SOUTIEN_URL
 from config import (
     IA_PROVIDERS,
     charger_config,
@@ -201,12 +202,12 @@ _ICONES_MDL2 = {
     "droits": "\uE8EF", "analyse": "\uE898", "historique": "\uE81C",
     "documents": "\uE8A5", "bilan": "\uE787", "revenus": "\uE8C7",
     "scan": "\uE8B7", "employeurs": "\uE716", "parametres": "\uE713",
-    "theme": "\uE706",
+    "theme": "\uE706", "soutien": "\uEB51",
 }
 _ICONES_TEXTE = {
     "droits": "◔", "analyse": "⇩", "historique": "☰", "documents": "▤",
     "bilan": "◫", "revenus": "€", "scan": "⇄", "employeurs": "☺",
-    "parametres": "⚙", "theme": "◐",
+    "parametres": "⚙", "theme": "◐", "soutien": "♥",
 }
 
 
@@ -432,12 +433,17 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         menu_aide.add_separator()
         menu_aide.add_command(label="💾 Conseils de sauvegarde...", command=self._ouvrir_conseils_sauvegarde)
         menu_aide.add_command(label="Vérifier les mises à jour...", command=self._ouvrir_mises_a_jour)
+        menu_aide.add_separator()
+        menu_aide.add_command(label="☕ Soutenir le développeur",
+                              command=lambda: webbrowser.open(SOUTIEN_URL))
 
     def _changer_theme(self, nom: str) -> None:
         TH.appliquer_theme(self, nom)
         self._var_theme.set(TH.theme_courant())
         self.navigation.recolorer()
         self._bordure_nav.configure(bg=TH.BORDER)
+        # Gauges are drawn on canvases with fixed item colours: redraw them (after sv_ttk repaint)
+        self.after(50, self.tab_suivi.redessiner_jauges)
         self.cfg["theme"] = TH.theme_courant()
         sauvegarder_config(self.cfg)
         messagebox.showinfo(
@@ -487,6 +493,8 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         nav.ajouter(self.tab_employeurs, "employeurs", "Employeurs")
         nav.ajouter_pied("parametres", "Paramètres", self._ouvrir_parametres)
         nav.ajouter_pied("theme", "Thème clair / sombre", self._basculer_theme)
+        nav.ajouter_pied("soutien", "Soutenir le développeur",
+                         lambda: webbrowser.open(SOUTIEN_URL))
         nav.recolorer()
 
     def _action_analyser(self):

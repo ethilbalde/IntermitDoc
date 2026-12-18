@@ -50,3 +50,6 @@ recuperer_fichiers.py
 
 # Claude Code local settings (may contain secrets)
 .claude/settings.local.json
+
+# Genere par installer_assets/generer_readme_html.py
+installer_assets/README.html

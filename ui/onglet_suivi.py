@@ -640,6 +640,11 @@ class OngletSuivi(tk.Frame):
         c.create_line(x0 + demi, y, x1 - demi, y, fill=couleur, width=epaisseur,
                       capstyle=tk.ROUND)
 
+    def redessiner_jauges(self):
+        """Redraw the canvas gauges with the current theme palette (after a theme switch)."""
+        if self._stats:
+            self._afficher_barre()
+
     def _afficher_barre(self):
         """Hours gauge (507 h threshold, 720 h target) and gross pay vs 14 400 EUR.
         Actual in solid colour, forecast contracts in purple behind it."""

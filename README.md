@@ -175,11 +175,13 @@ plus favorable.
 1. Téléchargez `IntermitDoc-Setup-X.Y.Z.exe` depuis la page
    [Releases](https://github.com/ethilbalde/IntermitDoc/releases/latest)
 2. Double-cliquez, suivez l'assistant (aucun droit administrateur requis)
-3. Le programme se lance à la fin de l'installation
+3. À la première installation, une page vous demande le dossier où ranger vos PDF classés
+   (en mise à jour, rien n'est redemandé et votre dossier est conservé)
+4. À la fin, le guide d'utilisation s'ouvre dans votre navigateur et le programme se lance
 
 Un raccourci est créé dans le menu Démarrer (et sur le Bureau si vous cochez l'option).
 L'assistant propose aussi d'installer **Tesseract OCR** (coché par défaut, ignoré
-automatiquement s'il est déjà présent) — nécessaire uniquement si vous analysez des PDF
+automatiquement s'il est déjà présent ; Windows demande alors une autorisation administrateur) — nécessaire uniquement si vous analysez des PDF
 scannés/photographiés sans texte numérique ; vous pouvez décocher si vous n'en avez pas
 l'usage.
 
@@ -307,6 +309,11 @@ python main.py
 ```bash
 python -m pytest tests/ -v
 ```
+
+## Soutenir le projet
+
+IntermitDoc est gratuit. Le bouton **Soutenir le développeur** (barre de gauche, et menu
+**Aide**) ouvre la page de soutien.
 
 ## Installeur Windows
 

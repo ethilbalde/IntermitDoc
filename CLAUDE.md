@@ -9,7 +9,11 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - Compiler l'exe : `python -m PyInstaller intermitdoc.spec --noconfirm`
 - Exe généré : `dist\IntermitDoc\IntermitDoc.exe`
 - Version : `version.py` (`__version__`, lu par `updater.py`) ET `installer.iss` (`MyAppVersion`) — toujours bumper les deux avant de recompiler, sinon l'auto-update reboucle
+- Avant l'installeur : `pip install markdown` puis `python installer_assets/generer_readme_html.py` (génère `installer_assets/README.html`, ouvert en fin d'installation à la place du `.md`)
 - Installeur : `"C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss` → `installer_output\IntermitDoc-Setup-X.Y.Z.exe`
+- Installeur : page « dossier des fichiers classés » (première installation seulement : écrit `dossier_base` dans un `config.json` neuf, ne touche jamais un `config.json` existant) ; Tesseract lancé avec `Verb: runas` (code 740 sinon)
+- Bouton « Soutenir le développeur » : URL dans `version.py` (`SOUTIEN_URL`), barre latérale + menu Aide
+- Release : le push du tag `vX.Y.Z` lance `release.yml`, qui crée la release (changelog auto + `IntermitDoc.exe`) et écrase les notes : refaire `gh release edit --notes-file` après, puis `gh release upload --clobber` de l'installeur
 - Release : assets `IntermitDoc.exe` (nom exact attendu par `updater.py`) + `IntermitDoc-Setup-X.Y.Z.exe`
 - Boost IA (`ui/dialogues.py`) : par fournisseur, lien « 🔑 Obtenir / recréer une clé API » + bouton « ↻ Actualiser » (liste des modèles) ; clé manquante/refusée/réseau → message clair (`_cle_ou_avertir`, `expliquer_erreur_ia`)
 - Logs runtime : `%APPDATA%\IntermitDoc\intermitdoc.log`
