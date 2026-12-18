@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Shared UI helpers: Treeview sorting, PDF preview, filename parsers, ARE periods, forecast dedup."""
 import io
+import os
 import re
 import tkinter as tk
 from tkinter import ttk, scrolledtext
@@ -233,20 +234,67 @@ def _parser_nom_doc(nom: str) -> dict | None:
     }
 
 
+# Cache of the last full scan, shared by every tab. Adding, removing or renaming
+# a file updates its parent folder's mtime, so checking the mtime of each known
+# folder (a few hundred stats) is enough to detect any change, including changes
+# made outside the app, without listing every PDF again.
+_cache_scan: dict = {"base": None, "dossiers": {}, "docs": []}
+
+
+def _parcourir_dossier(base: Path) -> tuple[dict, list]:
+    """Walk base; return ({folder: mtime_ns}, [pdf paths])."""
+    dossiers, pdfs = {}, []
+    a_voir = [base]
+    while a_voir:
+        dossier = a_voir.pop()
+        try:
+            # Stat before listing so a change made during the walk is seen next time
+            dossiers[str(dossier)] = dossier.stat().st_mtime_ns
+            entrees = list(os.scandir(dossier))
+        except OSError:
+            continue
+        for e in entrees:
+            try:
+                if e.is_dir():
+                    a_voir.append(Path(e.path))
+                elif e.name.lower().endswith(".pdf"):
+                    pdfs.append(Path(e.path))
+            except OSError:
+                continue
+    return dossiers, pdfs
+
+
+def _cache_scan_valide(base: Path) -> bool:
+    if _cache_scan["base"] != str(base) or not _cache_scan["dossiers"]:
+        return False
+    for chemin, mtime in _cache_scan["dossiers"].items():
+        try:
+            if os.stat(chemin).st_mtime_ns != mtime:
+                return False
+        except OSError:
+            return False
+    return True
+
+
 def _scanner_tous_docs(dossier_base: str) -> list:
     """Scanne récursivement le dossier et retourne tous les docs classifiés."""
     base = Path(dossier_base)
     if not base.is_dir():
         return []
-    vus = {}
-    for f in sorted(base.rglob("*.pdf")):
-        if f.name in vus:
-            continue
-        info = _parser_nom_doc(f.name)
-        if info:
-            info["chemin"] = str(f)
-            vus[f.name] = info
-    return sorted(vus.values(), key=lambda x: x["date_debut"])
+    if not _cache_scan_valide(base):
+        dossiers, pdfs = _parcourir_dossier(base)
+        vus = {}
+        for f in sorted(pdfs):
+            if f.name in vus:
+                continue
+            info = _parser_nom_doc(f.name)
+            if info:
+                info["chemin"] = str(f)
+                vus[f.name] = info
+        docs = sorted(vus.values(), key=lambda x: x["date_debut"])
+        _cache_scan.update(base=str(base), dossiers=dossiers, docs=docs)
+    # Copies: tabs may annotate the dicts they receive
+    return [dict(d) for d in _cache_scan["docs"]]
 
 
 # Au-delà de ce montant brut (réel + prévisionnel) sur la période, l'utilisateur
