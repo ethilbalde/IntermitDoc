@@ -312,8 +312,9 @@ python -m pytest tests/ -v
 
 ## Soutenir le projet
 
-IntermitDoc est gratuit. Le bouton **Soutenir le développeur** (barre de gauche, et menu
-**Aide**) ouvre la page de soutien.
+IntermitDoc est gratuit. Si il vous est utile, vous pouvez [soutenir le développeur sur Ko-fi](https://ko-fi.com/ethilbalde).
+
+Le bouton **Soutenir le développeur** (barre de gauche, et menu **Aide**) ouvre la même page.
 
 ## Installeur Windows
 
