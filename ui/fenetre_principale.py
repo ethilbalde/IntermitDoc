@@ -479,7 +479,7 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         nav = self.navigation
         nav.ajouter(self.tab_analyse, "analyse", "Analyser & classer")
         nav.ajouter(self.tab_suivi, "droits", "Mes droits")
-        nav.ajouter(self.tab_historique, "historique", "Historique & contrats")
+        nav.ajouter(self.tab_historique, "historique", "Mes contrats")
         nav.ajouter(self.tab_documents, "documents", "Documents")
         nav.ajouter(self.tab_recap, "bilan", "Bilan par période")
         nav.ajouter(self.tab_revenus, "revenus", "Revenus")

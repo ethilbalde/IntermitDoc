@@ -37,7 +37,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 
 1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
 2. **Mes droits** (ex-Suivi Intermittent, renommé 2026-12-18) — `onglet_suivi.py` / `OngletSuivi` — suivi ARE, alerte seuil 14 400€ ; bouton « Droit d'option » → `DialogueDroitOption` : reliquat régime général saisi (clés config `rg_aj`, `rg_jours`, vides par défaut) vs nouveau droit intermittent sur la fenêtre glissante (12 mois avant la fin du dernier contrat) ; calculs purs dans `are.fenetre_reference`, `prochaine_sortie`, `meilleure_aj`, `droit_option`, `jours_general_a_consommer`, `brut_manquant_option` (pistes si refus + schéma 3 barres ; 507 h + AJ RG ≤ 20 € ou montant global ≥ +30 %, hypothèse AJ × 365 j)
-3. **Historique & Contrats futurs** — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
+3. **Mes contrats** (ex-Historique & Contrats futurs, renommé 2026-12-18) — `onglet_historique.py` / `OngletHistorique` — navigation année/mois, liste AEM, fiche éditable, contrats futurs, import agenda Google
 4. **Documents** — `onglet_documents.py` / `OngletDocuments` — tous les PDF d'un mois (tous types), filtre type, aperçu intégré
 4b. **Bilan par période** — `onglet_recap.py` / `OngletRecap` — tableau tous documents + prévisionnels par période ARE
 5. **Revenus** — `onglet_revenus.py` / `OngletRevenus` — vue pluriannuelle (par période ARE), répartition employeur/type, export CSV
@@ -69,7 +69,7 @@ Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — j
 - `_DialogueRapportDedup` affiche ce qui a été supprimé + ce qui reste pour mois courant/précédent
 - Affichage dans Récap : tag `"previsionnel"` (violet italique), colonne Type affiche ⏳
 
-## Onglet Historique — points clés
+## Onglet Mes contrats (Historique) — points clés
 
 - Navigation année (combobox) + mois (combobox + flèches ◀ ▶)
 - Liste contrats AEM + prévisionnels, colonnes triables

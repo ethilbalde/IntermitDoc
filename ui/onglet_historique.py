@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 3 — Historique & Contrats futurs, with duplicate/future-contract/agenda dialogs."""
+"""Tab 3 — Mes contrats (historique et contrats futurs), with duplicate/future-contract/agenda dialogs."""
 import re
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
@@ -82,7 +82,7 @@ class OngletHistorique(tk.Frame):
 
         # ── En-tête : titre + actions ───────────────────────────────────────
         entete, self._lbl_sous_titre, actions = TH.entete_page(
-            page, "Historique & contrats",
+            page, "Mes contrats",
             "Vos contrats classés et vos contrats futurs, mois par mois.")
         entete.pack(fill=tk.X)
         TH.Bouton(actions, "+ Contrat futur", self._creer_previsionnel,

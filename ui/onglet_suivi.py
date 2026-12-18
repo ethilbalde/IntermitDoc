@@ -423,7 +423,6 @@ class OngletSuivi(tk.Frame):
         for texte, commande in (
                 ("Calculer l'ARE et les congés spectacle", self._ouvrir_calcul_are),
                 ("Droit d'option", self._ouvrir_droit_option),
-                ("+ Contrat prévisionnel", self._ajouter_previsionnel),
                 ("Exporter le bilan en PDF", self._exporter_pdf)):
             TH.Bouton(actions, texte, commande).pack(side=tk.LEFT, padx=(0, 10))
 

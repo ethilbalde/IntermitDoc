@@ -57,7 +57,7 @@ Votre tableau de bord ARE :
   3 barres. Simulation possible avec les prévisionnels.
   Ce sont des estimations
 
-### 3. Historique & Contrats futurs
+### 3. Mes contrats (historique et contrats futurs)
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
 ouvrir, dupliquer vers d'autres dates (calendrier), modifier, supprimer (sélection
 multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à venir, et
@@ -124,7 +124,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes contrats). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime

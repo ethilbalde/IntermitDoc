@@ -465,7 +465,7 @@ class DialogueSauvegarde(tk.Toplevel):
         texte(
             "Résultat concret : si vous restaurez juste vos PDF classés dans la bonne "
             "arborescence après un changement de PC (même sans %APPDATA%), Suivi, "
-            "Récapitulatif et Historique retrouvent tout tout seuls au prochain "
+            "Bilan et Mes contrats retrouvent tout tout seuls au prochain "
             "Actualiser — même si un fichier a été renommé, l'onglet Scan le "
             "retrouve grâce à sa métadonnée interne."
         )
