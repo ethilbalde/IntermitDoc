@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 
+import theme as TH
 from config import MOIS_DOSSIERS, logger
 from classifier import synchroniser_aem_vers_bp
 
@@ -31,58 +32,60 @@ class OngletScan(tk.Frame):
 
     def __init__(self, parent, cfg_getter, **kwargs):
         super().__init__(parent, **kwargs)
+        self.configure(bg=TH.SURFACE)
         self._cfg_getter = cfg_getter
         self._docs: list = []   # [{"info": dict, "chemin": str, "statut": str}, ...]
         self._construire()
 
     def _construire(self):
-        # ── Barre du haut ──────────────────────────────────────────────────
-        frame_top = tk.LabelFrame(self, text="Dossiers", padx=8, pady=6)
-        frame_top.pack(fill=tk.X, padx=10, pady=(8, 4))
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        # Dossier source
-        row1 = tk.Frame(frame_top)
-        row1.pack(fill=tk.X, pady=2)
-        tk.Label(row1, text="Dossier à scanner :", width=18, anchor="w").pack(side=tk.LEFT)
+        entete, _sous, actions = TH.entete_page(
+            page, "Ranger mes dossiers",
+            "Retrouve les PDF déjà classés par IntermitDoc dans un dossier "
+            "et les range dans ANNÉE / Mois / TYPE.")
+        entete.pack(fill=tk.X)
+        TH.bouton(actions, "Synchroniser AEM ↔ BP", self._synchroniser_aem_bp).pack(
+            side=tk.RIGHT)
+
+        carte_dossiers = TH.Carte(page, padding=14)
+        carte_dossiers.pack(fill=tk.X, pady=(16, 12))
+        cadre = carte_dossiers.inner
+
+        ligne1 = tk.Frame(cadre, bg=TH.CARD)
+        ligne1.pack(fill=tk.X, pady=(0, 8))
+        TH.libelle(ligne1, "Dossier à scanner", "secondaire", width=17, anchor="w").pack(
+            side=tk.LEFT)
         self.var_source = tk.StringVar()
-        tk.Entry(row1, textvariable=self.var_source, width=55).pack(
-            side=tk.LEFT, padx=4, fill=tk.X, expand=True)
-        tk.Button(row1, text="Parcourir...",
-                  command=self._choisir_source).pack(side=tk.LEFT, padx=2)
-        tk.Button(row1, text="🔍 Scanner",
-                  command=self._scanner,
-                  bg="#1976D2", fg="white", padx=8).pack(side=tk.LEFT, padx=4)
+        tk.Entry(ligne1, textvariable=self.var_source, font=TH.FONT_BASE).pack(
+            side=tk.LEFT, padx=8, fill=tk.X, expand=True, ipady=4)
+        TH.bouton(ligne1, "Parcourir…", self._choisir_source).pack(side=tk.LEFT)
+        TH.bouton(ligne1, "Scanner", self._scanner, principal=True).pack(
+            side=tk.LEFT, padx=(8, 0))
 
-        # Dossier de sortie
-        row2 = tk.Frame(frame_top)
-        row2.pack(fill=tk.X, pady=2)
-        tk.Label(row2, text="Dossier de sortie :", width=18, anchor="w").pack(side=tk.LEFT)
+        ligne2 = tk.Frame(cadre, bg=TH.CARD)
+        ligne2.pack(fill=tk.X)
+        TH.libelle(ligne2, "Dossier de sortie", "secondaire", width=17, anchor="w").pack(
+            side=tk.LEFT)
         cfg = self._cfg_getter()
         self.var_sortie = tk.StringVar(value=cfg.get("dossier_base", ""))
-        tk.Entry(row2, textvariable=self.var_sortie, width=55).pack(
-            side=tk.LEFT, padx=4, fill=tk.X, expand=True)
-        tk.Button(row2, text="Parcourir...",
-                  command=self._choisir_sortie).pack(side=tk.LEFT, padx=2)
-        tk.Label(row2, text="(dossier de base par défaut)",
-                 fg="#888", font=("", 8)).pack(side=tk.LEFT, padx=6)
+        tk.Entry(ligne2, textvariable=self.var_sortie, font=TH.FONT_BASE).pack(
+            side=tk.LEFT, padx=8, fill=tk.X, expand=True, ipady=4)
+        TH.bouton(ligne2, "Parcourir…", self._choisir_sortie).pack(side=tk.LEFT)
 
-        # ── Rattrapage heures/salaire AEM → BP ───────────────────────────────
-        row3 = tk.Frame(frame_top)
-        row3.pack(fill=tk.X, pady=(6, 2))
-        tk.Button(row3, text="🔗 Synchroniser AEM ↔ BP (heures/salaire)",
-                  command=self._synchroniser_aem_bp,
-                  bg="#5E35B1", fg="white", padx=8).pack(side=tk.LEFT)
-        tk.Label(row3,
-                 text="Complète les BP dont les heures/salaire manquent, "
-                      "à partir de l'AEM du même mois/employeur.",
-                 fg="#888", font=("", 8)).pack(side=tk.LEFT, padx=6)
+        TH.libelle(cadre, "Par défaut : le dossier de base. « Synchroniser AEM ↔ BP » complète "
+                          "les heures et salaires manquants des BP à partir de l'AEM du même "
+                          "mois et employeur.", "petit", justify="left",
+                   anchor="w", wraplength=900).pack(fill=tk.X, pady=(10, 0))
 
-        # ── Tableau ────────────────────────────────────────────────────────
-        frame_tree = tk.LabelFrame(self, text="Fichiers classifiés trouvés", padx=4, pady=4)
-        frame_tree.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
+        carte_tree = TH.Carte(page, padding=12)
+        carte_tree.pack(fill=tk.BOTH, expand=True)
+        frame_tree = tk.Frame(carte_tree.inner, bg=TH.CARD)
+        frame_tree.pack(fill=tk.BOTH, expand=True)
 
-        sv = tk.Scrollbar(frame_tree, orient=tk.VERTICAL)
-        sh = tk.Scrollbar(frame_tree, orient=tk.HORIZONTAL)
+        sv = ttk.Scrollbar(frame_tree, orient=tk.VERTICAL)
+        sh = ttk.Scrollbar(frame_tree, orient=tk.HORIZONTAL)
         self.tree = ttk.Treeview(
             frame_tree,
             columns=[c[0] for c in self.COL],
@@ -90,6 +93,7 @@ class OngletScan(tk.Frame):
             yscrollcommand=sv.set,
             xscrollcommand=sh.set,
             selectmode="extended",
+            height=10,
         )
         sv.config(command=self.tree.yview)
         sh.config(command=self.tree.xview)
@@ -97,9 +101,10 @@ class OngletScan(tk.Frame):
             self.tree.column(col_id, width=col_larg, minwidth=40,
                              stretch=(col_id in ("employeur", "source")))
             self.tree.heading(col_id, text=col_titre)
-        self.tree.tag_configure("ok",      background="#E8F5E9")
-        self.tree.tag_configure("erreur",  background="#FFEBEE")
-        self.tree.tag_configure("deplace", background="#E3F2FD", foreground="#555")
+        self.tree.tag_configure("ok",      background=TH.ROW_OK, foreground=TH.TEXT_PRIMARY)
+        self.tree.tag_configure("erreur",  background=TH.ROW_ERR, foreground=TH.TEXT_PRIMARY)
+        self.tree.tag_configure("deplace", background=TH.ROW_IGNORE,
+                                foreground=TH.TEXT_SECONDARY)
         self.tree.grid(row=0, column=0, sticky="nsew")
         sv.grid(row=0, column=1, sticky="ns")
         sh.grid(row=1, column=0, sticky="ew")
@@ -109,19 +114,14 @@ class OngletScan(tk.Frame):
         self._tri = _installer_tri(self.tree,
                                    [c[0] for c in self.COL if c[0] != "statut"])
 
-        # ── Pied ───────────────────────────────────────────────────────────
-        frame_pied = tk.Frame(self, pady=6)
-        frame_pied.pack(fill=tk.X, padx=10)
-
-        self._lbl_pied = tk.Label(frame_pied, text="Aucun fichier scanné.", fg="#555", font=("", 9))
+        frame_pied = tk.Frame(page, bg=TH.SURFACE)
+        frame_pied.pack(fill=tk.X, pady=(12, 0))
+        self._lbl_pied = TH.libelle(frame_pied, "Aucun fichier scanné.", "secondaire")
         self._lbl_pied.pack(side=tk.LEFT)
-
-        tk.Button(frame_pied, text="Tout sélectionner",
-                  command=self._tout_selectionner).pack(side=tk.RIGHT, padx=4)
-        tk.Button(frame_pied, text="📦 Déplacer la sélection",
-                  command=self._deplacer_selection,
-                  bg="#2E7D32", fg="white", padx=10, pady=4,
-                  font=("", 9, "bold")).pack(side=tk.RIGHT, padx=4)
+        TH.bouton(frame_pied, "Déplacer la sélection", self._deplacer_selection,
+                  ).pack(side=tk.RIGHT)
+        TH.bouton(frame_pied, "Tout sélectionner", self._tout_selectionner).pack(
+            side=tk.RIGHT, padx=(0, 8))
 
     # ── Actions ──────────────────────────────────────────────────────────────
 
