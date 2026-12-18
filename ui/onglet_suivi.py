@@ -1453,9 +1453,13 @@ class DialogueDroitOption(tk.Toplevel):
         tk.Label(pied,
                  text="⚠  CE SONT DES ESTIMATIONS : seul France Travail décide. Règle : 507 h sur les 12 mois avant "
                       "la fin du dernier contrat, et soit AJ du régime général ≤ 20 €, soit nouveau "
-                      "montant global ≥ 30 % au-dessus du reliquat.\nHypothèses : montant global "
-                      "intermittent = AJ × 365 j ; heures et salaires des AEM uniquement ; un contrat "
-                      "commencé avant la fenêtre n'est pas compté. L'option est irrévocable.",
+                      "montant global ≥ 30 % au-dessus du reliquat.\nHypothèses non définies par France "
+                      "Travail : reliquat = AJ × jours restants ; nouveau droit = AJ × 365 j. Les heures "
+                      "déjà utilisées pour ouvrir le droit au régime général ne comptent pas : l'app ne "
+                      "peut pas les repérer, retirez-les mentalement.\nHeures et salaires des AEM "
+                      "uniquement ; un contrat commencé avant la fenêtre n'est pas compté.\nDémarche : "
+                      "espace France Travail › Calcul de vos allocations › Demande de droit d'option, "
+                      "21 jours pour répondre, choix irrévocable.",
                  font=("", 8), fg="#B71C1C", justify=tk.CENTER, wraplength=880).pack()
         liens = tk.Frame(pied)
         liens.pack()
