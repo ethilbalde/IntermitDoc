@@ -232,7 +232,8 @@ def _appliquer_options_tk(root: tk.Misc, p: dict) -> None:
     text = p["TEXT_PRIMARY"]
     bord = p["BORDER"]
 
-    for cls in ("Frame", "Label", "Canvas", "Toplevel", "LabelFrame"):
+    # tk.LabelFrame widgets report the class name "Labelframe"
+    for cls in ("Frame", "Label", "Canvas", "Toplevel", "LabelFrame", "Labelframe"):
         root.option_add(f"*{cls}.background",  surf,  "interactive")
         root.option_add(f"*{cls}.foreground",  text,  "interactive")
 
@@ -353,13 +354,13 @@ def _recolorer_widgets(widget: tk.Misc, p: dict) -> None:
         widget.recolorer()
     cls = widget.winfo_class()
     try:
-        if cls in ("Frame", "Toplevel", "Canvas", "Label", "LabelFrame",
+        if cls in ("Frame", "Toplevel", "Canvas", "Label", "LabelFrame", "Labelframe",
                    "Checkbutton", "Radiobutton"):
             if widget.cget("bg").lower() in _jetons("SURFACE"):
                 widget.configure(bg=p["SURFACE"])
             elif widget.cget("bg").lower() in _jetons("CARD"):
                 widget.configure(bg=p["CARD"])
-            if cls in ("Label", "Checkbutton", "Radiobutton", "LabelFrame"):
+            if cls in ("Label", "Checkbutton", "Radiobutton", "LabelFrame", "Labelframe"):
                 for cle in ("TEXT_PRIMARY", "TEXT_SECONDARY", "TEXT_MUTED"):
                     if widget.cget("fg").lower() in _jetons(cle):
                         widget.configure(fg=p[cle])

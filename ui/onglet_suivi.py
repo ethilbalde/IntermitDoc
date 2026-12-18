@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 2 — Suivi Intermittent: ARE tracking, ARE calculation, PDF report."""
+"""Tab 2 — Mes droits: ARE tracking, ARE calculation, 12-month window, PDF report."""
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from datetime import date as _date_today
@@ -17,6 +17,37 @@ from ui.commun import (
     _DialogueRapportDedup,
     DialogueRapport,
 )
+
+# Text accents: (light themes, dark theme) — dark text is unreadable on #2B2B2B
+_ACCENTS = {
+    "vert":   ("#2E7D32", "#81C784"),
+    "rouge":  ("#C62828", "#EF9A9A"),
+    "orange": ("#E65100", "#FFB74D"),
+    "violet": ("#7B1FA2", "#CE93D8"),
+    "bleu":   ("#1565C0", "#64B5F6"),
+    "sarcelle": ("#00695C", "#4DB6AC"),
+}
+
+
+def _accent(nom: str) -> str:
+    return _ACCENTS[nom][TH.theme_courant() == "sombre"]
+
+
+def _prevs_en_docs(prevs: list) -> list:
+    """Prévisionnels store the day only: rebuild full ISO dates from annee + mois."""
+    docs = []
+    for p in prevs:
+        d = {**p, "type": p.get("type", "AEM")}
+        a, mo, dd_raw = d.get("annee", ""), d.get("mois", ""), d.get("date_debut", "")
+        df_raw = d.get("date_fin", dd_raw)
+        if a and mo and dd_raw and len(dd_raw) == 2:
+            d["date_debut"] = f"{a}-{mo}-{dd_raw}"
+            d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
+        if "salaire" not in d:
+            d["salaire"] = d.get("salaire_brut", "")
+        docs.append(d)
+    return docs
+
 
 def _calculer_stats(docs: list, date_debut_str: str, date_fin_str: str,
                     annexe: str = "8", taux_csg: str = "plein") -> dict:
@@ -264,7 +295,7 @@ def _generer_pdf_bilan(chemin_dest: str, stats: dict,
 
 
 # ---------------------------------------------------------------------------
-# Onglet Suivi Intermittent
+# Onglet Mes droits
 # ---------------------------------------------------------------------------
 class OngletSuivi(tk.Frame):
     """Tableau de bord du suivi des droits intermittent."""
@@ -353,13 +384,15 @@ class OngletSuivi(tk.Frame):
         self._carte_507.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 5))
         self._carte_507.pack_propagate(False)
 
-        self._canvas_barre = tk.Canvas(self._carte_507, height=118,
-                                        bg="white", highlightthickness=0)
-        self._canvas_barre.pack(fill=tk.X, pady=(4, 2))
+        self.lbl_statut = tk.Label(self._carte_507, text="—", fg="white",
+                                    font=("", 11, "bold"), pady=5)
+        self.lbl_statut.pack(fill=tk.X, pady=(0, 4))
 
-        self.lbl_statut = tk.Label(self._carte_507, text="—",
-                                    font=("", 10, "bold"), wraplength=280)
-        self.lbl_statut.pack(pady=1)
+        self._canvas_barre = tk.Canvas(self._carte_507, height=150,
+                                        bg=TH.SURFACE, highlightthickness=0)
+        self._canvas_barre.pack(fill=tk.X, pady=(0, 2))
+        self._canvas_barre.bind("<Configure>", lambda _e: self._stats and self._afficher_barre())
+        self._carte_507.bind("<Configure>", self._ajuster_retour_ligne)
 
         self.lbl_progression = tk.Label(self._carte_507, text="",
                                          font=("", 9), fg="#555", wraplength=280)
@@ -386,15 +419,17 @@ class OngletSuivi(tk.Frame):
         self._carte_chiffres.pack_propagate(False)
 
         self._labels_chiffres = {}
+        self._labels_prev = {}
+        self._accents_chiffres = {}
 
         # KPI definition: key, label, color, col, row
         kpi_defs = [
-            ("heures",    "Heures travaillées", TH.PRIMARY_DARK,  0, 0),
-            ("manquantes","Heures manquantes",  TH.DANGER,         1, 0),
-            ("salaire",   "Salaire brut",       TH.SUCCESS,        0, 1),
-            ("sjr",       "SJR estimé",         TH.PURPLE,         1, 1),
-            ("aj",        "Allocation /jour (brut estimé)", TH.WARNING, 0, 2),
-            ("mois",      "Allocation mois sur 30 j (estimée)", TH.SUCCESS, 1, 2),
+            ("heures",    "Heures travaillées", "bleu",   0, 0),
+            ("manquantes","Heures manquantes",  "rouge",  1, 0),
+            ("salaire",   "Salaire brut",       "vert",   0, 1),
+            ("sjr",       "SJR estimé",         "violet", 1, 1),
+            ("aj",        "Allocation / jour (brut, estimation)", "orange", 0, 2),
+            ("mois",      "Allocation sur 30 j (brut, estimation)", "vert", 1, 2),
         ]
 
         for key, titre, color, col, tile_row in kpi_defs:
@@ -406,14 +441,19 @@ class OngletSuivi(tk.Frame):
             self._carte_chiffres.grid_columnconfigure(col, weight=1)
 
             lbl_val = tk.Label(tile, text="—",
-                               font=TH.FONT_KPI_VALUE, fg=color, anchor="center")
+                               font=TH.FONT_KPI_VALUE, fg=_accent(color), anchor="center")
             lbl_val.pack(fill=tk.X)
+
+            lbl_prev = tk.Label(tile, text="", font=("", 8), fg=_accent("violet"), anchor="center")
+            lbl_prev.pack(fill=tk.X)
 
             tk.Label(tile, text=titre,
                      font=TH.FONT_KPI_LABEL,
                      fg=TH.TEXT_MUTED, anchor="center").pack(fill=tk.X)
 
             self._labels_chiffres[key] = lbl_val
+            self._labels_prev[key] = lbl_prev
+            self._accents_chiffres[key] = color
 
         # ── Barre du bas : bouton export ───────────────────────────────────
         frame_bas = tk.Frame(self, pady=6)
@@ -427,6 +467,11 @@ class OngletSuivi(tk.Frame):
         tk.Button(frame_bas, text="Calculer ARE & Congés Spectacle",
                   command=self._ouvrir_calcul_are,
                   bg="#E65100", fg="white",
+                  font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
+
+        tk.Button(frame_bas, text="Droit d'option",
+                  command=self._ouvrir_droit_option,
+                  bg="#00695C", fg="white",
                   font=("", 9, "bold"), padx=12, pady=5).pack(side=tk.LEFT, padx=4)
 
         self.lbl_bas = tk.Label(frame_bas, text="",
@@ -598,15 +643,7 @@ class OngletSuivi(tk.Frame):
                                       taux_csg=taux_csg)
         # Stats combinées réel + prévisionnel (pour les jauges)
         # Reconstruct full ISO dates from annee+mois+day before filtering
-        docs_prev_comme_docs = []
-        for p in self._prevs:
-            d = {**p, "type": p.get("type", "AEM")}
-            a, mo, dd_raw = d.get("annee", ""), d.get("mois", ""), d.get("date_debut", "")
-            df_raw = d.get("date_fin", dd_raw)
-            if a and mo and dd_raw and len(dd_raw) == 2:
-                d["date_debut"] = f"{a}-{mo}-{dd_raw}"
-                d["date_fin"] = f"{a}-{mo}-{df_raw}" if df_raw and len(df_raw) == 2 else d["date_debut"]
-            docs_prev_comme_docs.append(d)
+        docs_prev_comme_docs = _prevs_en_docs(self._prevs)
         self._stats_prev = _calculer_stats(
             self._docs_tous + docs_prev_comme_docs, d1, d2, annexe=annexe,
             taux_csg=taux_csg
@@ -639,121 +676,84 @@ class OngletSuivi(tk.Frame):
         except Exception:
             pass
 
+    def _ajuster_retour_ligne(self, event):
+        largeur = max(200, event.width - 30)
+        for lbl in (self.lbl_progression, self.lbl_employeurs, self.lbl_alerte_salaire):
+            lbl.config(wraplength=largeur)
+
     def _afficher_barre(self):
-        """
-        Dessine 3 barres superposées réel+prévisionnel :
-        - Heures (échelle 720h, seuil 507h)
-        - Salaire (échelle 14 400€)
-        Prévisionnel en fond semi-opaque, réel en plein par-dessus.
-        """
+        """Two gauges (hours towards 507/720 h, gross pay towards 14 400 EUR):
+        actual in solid colour, forecast in a lighter shade behind it."""
         c = self._canvas_barre
         c.update_idletasks()
-        W = c.winfo_width() or 280
+        W = max(240, c.winfo_width())
         c.delete("all")
+        c.config(bg=TH.SURFACE)
 
-        s      = self._stats
-        sp     = self._stats_prev   # stats réel + prévisionnel cumulé
-
+        s  = self._stats
+        sp = self._stats_prev
         heures  = s.get("total_heures",  0)
         salaire = s.get("total_salaire", 0)
         droits  = s.get("droits_ouverts", False)
         h_prev  = sp.get("total_heures",  heures)
         s_prev  = sp.get("total_salaire", salaire)
+        x0, x1 = 6, W - 6
+        utile = x1 - x0
 
-        BW = W - 8   # largeur utile de la barre
+        def jauge(y, titre, valeur_txt, prev_txt, pct_reel, pct_prev,
+                  plein, clair, reperes, accent):
+            c.create_text(x0, y, text=titre, anchor="w", font=("", 9, "bold"),
+                          fill=TH.TEXT_PRIMARY)
+            c.create_text(x1, y, text=valeur_txt, anchor="e", font=("", 12, "bold"), fill=accent)
+            yb = y + 12
+            c.create_rectangle(x0, yb, x1, yb + 18, fill="#E0E0E0", outline="")
+            if pct_prev > pct_reel:
+                c.create_rectangle(x0, yb, x0 + int(utile * min(1, pct_prev)), yb + 18,
+                                   fill=clair, outline="")
+            if pct_reel > 0:
+                c.create_rectangle(x0, yb, x0 + int(utile * min(1, pct_reel)), yb + 18,
+                                   fill=plein, outline="")
+            for pct, texte, couleur, ancre in reperes:
+                x = x0 + int(utile * pct)
+                c.create_line(x, yb - 2, x, yb + 20, fill=couleur, width=2)
+                c.create_text(x, yb + 22, text=texte, anchor=ancre, font=("", 7, "bold"),
+                              fill=couleur)
+            if prev_txt:
+                c.create_text(x0, yb + 22, text=prev_txt, anchor="nw", font=("", 7),
+                              fill=_accent("violet"))
 
-        def _barre_duo(y0, y1, pct_reel, pct_prev,
-                       couleur_reel, couleur_prev,
-                       pct_seuil, label, label_seuil, label_max, val_txt):
-            """Barre avec fond prévisionnel + remplissage réel par-dessus."""
-            # Fond gris
-            c.create_rectangle(4, y0, W-4, y1, fill="#E0E0E0", outline="")
-            # Barre prévisionnel (couleur claire)
-            fw_p = max(0, int(BW * min(1.0, pct_prev)))
-            if fw_p:
-                c.create_rectangle(4, y0, 4+fw_p, y1, fill=couleur_prev, outline="")
-            # Barre réel (couleur pleine)
-            fw_r = max(0, int(BW * min(1.0, pct_reel)))
-            if fw_r:
-                c.create_rectangle(4, y0, 4+fw_r, y1, fill=couleur_reel, outline="")
-            # Marqueur seuil (rouge pointillé)
-            if pct_seuil > 0:
-                x_s = 4 + int(BW * pct_seuil)
-                c.create_line(x_s, y0-2, x_s, y1+2, fill="#D32F2F", width=1, dash=(3, 2))
-                c.create_text(x_s, y1+3, text=label_seuil, anchor="n",
-                              font=("", 6), fill="#D32F2F")
-            # Marqueur max (orange)
-            c.create_line(W-4, y0-2, W-4, y1+2, fill="#E65100", width=2)
-            c.create_text(W-4, y1+3, text=label_max, anchor="n",
-                          font=("", 6), fill="#E65100")
-            # Label gauche
-            c.create_text(6, y0-5, text=label, anchor="sw",
-                          font=("", 7, "bold"), fill="#444")
-            # Valeur au centre
-            txt_col = "white" if fw_r > BW//2 else ("#333" if fw_p < BW//2 else "#333")
-            c.create_text(W//2, (y0+y1)//2, text=val_txt,
-                          font=("", 8, "bold"), fill=txt_col)
-
-        # ── Barre 1 : Heures (échelle 720h) ───────────────────────────────
-        _barre_duo(
-            y0=10, y1=32,
-            pct_reel=s.get("pct_720", 0),
-            pct_prev=min(1.0, h_prev / 720),
-            couleur_reel="#1565C0" if not droits else "#2E7D32",
-            couleur_prev="#90CAF9" if not droits else "#A5D6A7",
-            pct_seuil=507/720,
-            label="Heures  (réel / prévi)",
-            label_seuil="507h",
-            label_max="720h",
-            val_txt=f"Réel {heures:.0f}h  |  Prévi {h_prev:.0f}h",
-        )
-
-        # ── Barre 2 : Salaire (échelle 14 400€) ───────────────────────────
-        _barre_duo(
-            y0=50, y1=72,
-            pct_reel=s.get("pct_salaire", 0),
-            pct_prev=min(1.0, s_prev / SEUIL_SALAIRE_RENTABLE),
-            couleur_reel="#4A148C",
-            couleur_prev="#CE93D8",
-            pct_seuil=0,
-            label="Salaire brut  (réel / prévi)",
-            label_seuil="",
-            label_max="14 400€",
-            val_txt=f"Réel {salaire:.0f}€  |  Prévi {s_prev:.0f}€",
-        )
-
-        # ── Légende ───────────────────────────────────────────────────────
-        c.create_rectangle(4, 88, 16, 98, fill="#1565C0", outline="")
-        c.create_text(20, 93, text="Réel", anchor="w", font=("", 7), fill="#333")
-        c.create_rectangle(60, 88, 72, 98, fill="#90CAF9", outline="")
-        c.create_text(76, 93, text="Prévisionnel", anchor="w", font=("", 7), fill="#333")
-        c.create_line(120, 93, 130, 93, fill="#D32F2F", width=1, dash=(3, 2))
-        c.create_text(133, 93, text="Seuil 507h", anchor="w", font=("", 7), fill="#D32F2F")
-        c.create_line(195, 88, 195, 98, fill="#E65100", width=2)
-        c.create_text(199, 93, text="Cible max", anchor="w", font=("", 7), fill="#E65100")
+        couleur_h = TH.SUCCESS if droits else TH.PRIMARY_DARK
+        jauge(10, "Heures sur la période", f"{heures:.0f} h",
+              f"⏳ {h_prev:.0f} h avec prévisionnels" if h_prev > heures else "",
+              heures / 720, h_prev / 720, couleur_h, "#A5D6A7" if droits else "#90CAF9",
+              [(507 / 720, "507 h", _accent("rouge"), "n"), (1.0, "720 h", _accent("orange"), "ne")],
+              _accent("vert" if droits else "bleu"))
+        jauge(78, "Salaire brut sur la période", f"{salaire:,.0f} €".replace(",", " "),
+              f"⏳ {s_prev:,.0f} € avec prévisionnels".replace(",", " ") if s_prev > salaire else "",
+              salaire / SEUIL_SALAIRE_RENTABLE, s_prev / SEUIL_SALAIRE_RENTABLE,
+              TH.PURPLE, "#CE93D8", [(1.0, "14 400 €", _accent("orange"), "ne")], _accent("violet"))
 
         # Statut + indicateur de progression détaillé
         if droits:
             surplus = heures - 507
-            self.lbl_statut.config(text="✓ Droits ouverts (≥ 507h)", fg="#2E7D32")
+            self.lbl_statut.config(text="✓  DROITS OUVERTS (≥ 507 h)", bg=TH.SUCCESS)
             if heures >= 720:
                 prog_txt = f"+{heures-507:.0f}h au-delà du seuil · Cible 720h atteinte ✓"
-                prog_col = "#2E7D32"
+                prog_col = _accent("vert")
             else:
                 manq_720 = 720 - heures
                 prog_txt = f"+{surplus:.0f}h au-delà de 507h · Il manque {manq_720:.0f}h pour 720h"
-                prog_col = "#1565C0"
+                prog_col = _accent("bleu")
         else:
             manq = s.get("manquantes", 0)
             self.lbl_statut.config(
-                text=f"✗ Il manque {manq:.0f}h pour ouvrir les droits (min 507h)",
-                fg="#C62828")
+                text=f"✗  IL MANQUE {manq:.0f} h POUR 507 h", bg=TH.DANGER)
             if 338 <= heures < 507:
                 prog_txt = "Clause de rattrapage possible si ≥ 5 ans d'ancienneté"
-                prog_col = "#E65100"
+                prog_col = _accent("orange")
             else:
                 prog_txt = f"{heures:.0f}h / 507h — {507-heures:.0f}h restantes"
-                prog_col = "#C62828"
+                prog_col = _accent("rouge")
         self.lbl_progression.config(text=prog_txt, fg=prog_col)
         self._maj_lbl_anniversaire(heures=heures)
 
@@ -784,42 +784,39 @@ class OngletSuivi(tk.Frame):
         manq_prev  = sp.get("manquantes", manquantes)
         # Full month without any worked day: daily allowance x 30
         mois_reel = s.get("aj_nette_estime", 0) * 30
-        mois_prev = sp.get("aj_nette_estime", s.get("aj_nette_estime", 0)) * 30
         mois_brut_reel = s.get("aj_estime", 0) * 30
         mois_brut_prev = sp.get("aj_estime", s.get("aj_estime", 0)) * 30
 
-        def _avec_prev(reel_txt: str, reel_val, prev_val, prev_txt: str) -> str:
-            """Append forecast value (⏳) when it differs from actual."""
-            if abs(float(prev_val) - float(reel_val)) < 0.01:
-                return reel_txt
-            return f"{reel_txt}  ⏳ {prev_txt}"
+        def euros(v: float) -> str:
+            return f"{v:,.0f} €".replace(",", " ")
 
-        mises_a_jour = {
-            "heures":     _avec_prev(f"{h_reel:.1f} h", h_reel, h_prev,
-                                     f"{h_prev:.1f} h"),
-            "manquantes": _avec_prev(
-                f"{manquantes:.0f} h" if manquantes > 0 else "0 h  ✓",
-                manquantes, manq_prev,
-                f"{manq_prev:.0f} h" if manq_prev > 0 else "0 h ✓"),
-            "salaire":    _avec_prev(f"{sal_reel:.0f} €", sal_reel, sal_prev,
-                                     f"{sal_prev:.0f} €"),
-            "sjr":        _avec_prev(f"{s.get('sjr', 0):.2f} €/j",
-                                     s.get("sjr", 0), sp.get("sjr", s.get("sjr", 0)),
-                                     f"{sp.get('sjr', 0):.2f}"),
-            "aj":         _avec_prev(f"~{s.get('aj_estime', 0):.2f} €/j brut",
-                                     s.get("aj_estime", 0),
-                                     sp.get("aj_estime", s.get("aj_estime", 0)),
-                                     f"~{sp.get('aj_estime', 0):.2f}"),
-            "mois":       _avec_prev(f"brut ~{mois_brut_reel:.0f} € / net ~{mois_reel:.0f} €",
-                                     mois_reel, mois_prev,
-                                     f"brut {mois_brut_prev:.0f} / net {mois_prev:.0f} €"),
+        tuiles = {
+            "heures":     (f"{h_reel:.0f} h", h_reel, h_prev, f"{h_prev:.0f} h"),
+            "manquantes": (f"{manquantes:.0f} h" if manquantes > 0 else "0 h ✓",
+                           manquantes, manq_prev,
+                           f"{manq_prev:.0f} h" if manq_prev > 0 else "0 h ✓"),
+            "salaire":    (euros(sal_reel), sal_reel, sal_prev, euros(sal_prev)),
+            "sjr":        (f"{s.get('sjr', 0):.2f} €/j", s.get("sjr", 0),
+                           sp.get("sjr", s.get("sjr", 0)), f"{sp.get('sjr', 0):.2f} €/j"),
+            "aj":         (f"{s.get('aj_estime', 0):.2f} €", s.get("aj_estime", 0),
+                           sp.get("aj_estime", s.get("aj_estime", 0)),
+                           f"{sp.get('aj_estime', 0):.2f} €"),
+            "mois":       (euros(mois_brut_reel), mois_brut_reel, mois_brut_prev,
+                           euros(mois_brut_prev)),
         }
-        for key, val in mises_a_jour.items():
+        for key, (txt, reel, prev, prev_txt) in tuiles.items():
             lbl = self._labels_chiffres.get(key)
-            if lbl:
-                lbl.config(text=val)
-                if key == "manquantes":
-                    lbl.config(fg=TH.DANGER if manquantes > 0 else TH.SUCCESS)
+            if not lbl:
+                continue
+            lbl.config(text=txt, fg=_accent(self._accents_chiffres[key]))
+            self._labels_prev[key].config(fg=_accent("violet"))
+            sous = f"⏳ avec prévisionnels : {prev_txt}" if abs(float(prev) - float(reel)) >= 0.01 else ""
+            if key == "mois":
+                net = f"≈ {euros(mois_reel)} net"
+                sous = f"{net}  ·  {sous}" if sous else net
+            self._labels_prev[key].config(text=sous)
+            if key == "manquantes":
+                lbl.config(fg=_accent("rouge" if manquantes > 0 else "vert"))
 
     def _maj_resume_periode(self):
         """Résumé texte (nb documents réels/prévisionnels) sur la période —
@@ -850,6 +847,14 @@ class OngletSuivi(tk.Frame):
             return
         cfg = self._cfg_getter()
         dlg = DialogueCalculARE(self, self._stats, cfg)
+        dlg.focus_set()
+
+    def _ouvrir_droit_option(self):
+        if not self._docs_tous:
+            messagebox.showwarning("Aucune donnée",
+                                   "Actualisez d'abord le suivi avant de calculer.")
+            return
+        dlg = DialogueDroitOption(self, self._docs_tous, self._prevs, self._cfg_getter())
         dlg.focus_set()
 
     def _exporter_pdf(self):
@@ -1339,3 +1344,354 @@ class DialogueCalculARE(tk.Toplevel):
                                   text=f"{aj_nette:.2f}€/j net",
                                   anchor="w", font=("", 8, "bold"),
                                   fill="#2E7D32")
+
+
+# ---------------------------------------------------------------------------
+# Droit d'option : régime général (saisi) vs nouveau droit intermittent (12 mois)
+# ---------------------------------------------------------------------------
+
+class DialogueDroitOption(tk.Toplevel):
+    """Compare the remaining general unemployment rights (typed in) with the
+    intermittent right estimated on the 12-month sliding window."""
+
+    COULEUR = "#00695C"
+    SOURCES = (
+        ("France Travail : le droit d'option",
+         "https://www.francetravail.fr/spectacle/spectacle--intermittents/spectacle-droit-d-option.html"),
+        ("Unédic : annexe 10, art. 26 §2",
+         "https://www.unedic.org/la-reglementation/conventions-d-assurance-chomage/"
+         "annexe-10-au-reglement-annexe-a-la-convention-du-15-novembre-2024"),
+        ("Artcena : fenêtre de 12 mois",
+         "https://www.artcena.fr/artcena-juridique/droit-du-travail/assurance-chomage/"
+         "principales-regles-dindemnisation-au-titre-des-annexes-viii-et-x-de-la-convention-dassurance-chomage"),
+    )
+
+    HYPOTHESES = (
+        "Règle : 507 h sur les 12 mois avant la fin du dernier contrat, et soit une AJ "
+        "du régime général ≤ 20 €, soit un nouveau montant global au moins 30 % "
+        "au-dessus du reliquat.\n\n"
+        "Hypothèses (non définies par France Travail) :\n"
+        "• reliquat = AJ × jours restants ;\n"
+        "• nouveau droit = AJ × 365 jours ;\n"
+        "• les heures déjà utilisées pour ouvrir le droit au régime général ne comptent "
+        "pas : l'app ne peut pas les repérer, retirez-les de tête ;\n"
+        "• heures et salaires des AEM uniquement ; un contrat commencé avant la "
+        "fenêtre n'est pas compté.\n\n"
+        "Démarche : espace France Travail › Calcul de vos allocations › Demande de "
+        "droit d'option. 21 jours pour répondre, choix irrévocable."
+    )
+
+    def __init__(self, parent, docs: list, prevs: list, cfg: dict):
+        super().__init__(parent)
+        self.title("Droit d'option — estimation")
+        self.geometry("980x820")
+        self.minsize(780, 620)
+        self._cfg = cfg
+        self._reels = [d for d in docs if d.get("type") == "AEM"]
+        self._prevs = [d for d in _prevs_en_docs(prevs) if d.get("type", "AEM") == "AEM"]
+        self.var_simuler = tk.BooleanVar(value=False)
+        # Empty by default: only what the user typed and saved locally
+        self.var_aj_rg = tk.StringVar(value=str(cfg.get("rg_aj", "")))
+        self.var_jours_rg = tk.StringVar(value=str(cfg.get("rg_jours", "")))
+        self._construire()
+        self._calculer()
+
+    # ── Construction ─────────────────────────────────────────────────────────
+
+    def _construire(self):
+        hdr = tk.Frame(self, bg=self.COULEUR)
+        hdr.pack(fill=tk.X)
+        tk.Label(hdr, text="Droit d'option", bg=self.COULEUR, fg="white",
+                 font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
+        tk.Label(hdr, text=f"Annexe {self._cfg.get('annexe', '8')} — valeurs {are.VALEURS_AU}",
+                 bg=self.COULEUR, fg="#B2DFDB", font=("", 9)).pack(side=tk.RIGHT, padx=14)
+
+        saisie = tk.LabelFrame(self, text="Mon chômage régime général (à saisir)",
+                               font=("", 10, "bold"), fg=_accent("sarcelle"), padx=10, pady=6)
+        saisie.pack(fill=tk.X, padx=12, pady=(8, 0))
+        tk.Label(saisie, text="AJ brute (€/jour) :").grid(row=0, column=0, sticky="w")
+        tk.Entry(saisie, textvariable=self.var_aj_rg, width=10).grid(row=0, column=1, sticky="w", padx=4)
+        tk.Label(saisie, text="Jours restants :").grid(row=0, column=2, sticky="w", padx=(16, 0))
+        tk.Entry(saisie, textvariable=self.var_jours_rg, width=10).grid(row=0, column=3, sticky="w", padx=4)
+        tk.Button(saisie, text="Calculer", command=self._enregistrer_et_calculer,
+                  bg=self.COULEUR, fg="white", padx=10).grid(row=0, column=4, padx=(16, 0))
+        tk.Label(saisie, text="Recopiez-les depuis votre espace France Travail. "
+                              "Ils restent sur ce PC.",
+                 font=("", 8), fg=TH.TEXT_MUTED).grid(row=1, column=0, columnspan=5, sticky="w")
+
+        barre = tk.Frame(self, pady=4)
+        barre.pack(fill=tk.X, padx=12)
+        tk.Checkbutton(barre, text="Simuler avec mes contrats prévisionnels",
+                       variable=self.var_simuler,
+                       command=self._calculer).pack(side=tk.LEFT)
+
+        self._frame_blocs = tk.Frame(self)
+        self._frame_blocs.pack(fill=tk.X, padx=12)
+        self._frame_blocs.grid_columnconfigure(0, weight=1)
+        self._frame_blocs.grid_columnconfigure(1, weight=1)
+
+        frame_liste = tk.Frame(self)
+        frame_liste.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
+        colonnes = ("debut", "fin", "employeur", "heures", "brut", "sortie", "statut")
+        titres = ("Début", "Fin", "Employeur", "Heures", "Brut €", "Sort le", "Statut")
+        largeurs = (85, 85, 220, 60, 80, 85, 160)
+        self._tree = ttk.Treeview(frame_liste, columns=colonnes, show="headings", height=8)
+        for col, titre, larg in zip(colonnes, titres, largeurs):
+            self._tree.heading(col, text=titre)
+            self._tree.column(col, width=larg, anchor="w" if col == "employeur" else "center")
+        scroll = ttk.Scrollbar(frame_liste, orient=tk.VERTICAL, command=self._tree.yview)
+        self._tree.configure(yscrollcommand=scroll.set)
+        self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self._tree.tag_configure("sorti", foreground="#9E9E9E")
+        self._tree.tag_configure("prochain", foreground=_accent("orange"))
+        self._tree.tag_configure("previsionnel", foreground=_accent("violet"))
+
+        pied = tk.Frame(self, relief=tk.RIDGE, bd=1, pady=6)
+        pied.pack(fill=tk.X)
+        tk.Label(pied, text="⚠  CE SONT DES ESTIMATIONS : seul France Travail décide.",
+                 font=("", 9, "bold"), fg=_accent("rouge")).pack()
+        liens = tk.Frame(pied)
+        liens.pack()
+        infos = tk.Label(liens, text="ℹ Hypothèses et démarche", font=("", 8, "underline"),
+                         fg=_accent("bleu"), cursor="hand2")
+        infos.pack(side=tk.LEFT, padx=6)
+        infos.bind("<Button-1>", lambda _e: messagebox.showinfo(
+            "Droit d'option : hypothèses et démarche", self.HYPOTHESES, parent=self))
+        tk.Label(liens, text="  Sources :", font=("", 8, "bold")).pack(side=tk.LEFT)
+        for texte, url in self.SOURCES:
+            lien = tk.Label(liens, text=texte, font=("", 8, "underline"), fg=_accent("bleu"),
+                            cursor="hand2")
+            lien.pack(side=tk.LEFT, padx=6)
+            lien.bind("<Button-1>", lambda _e, u=url: self._ouvrir_lien(u))
+        tk.Button(pied, text="Fermer", command=self.destroy, padx=14, pady=4).pack(pady=4)
+
+    @staticmethod
+    def _ouvrir_lien(url: str):
+        import webbrowser
+        webbrowser.open(url)
+
+    def _bloc(self, colonne: int, titre: str) -> tk.Frame:
+        cadre = tk.LabelFrame(self._frame_blocs, text=titre, font=("", 10, "bold"),
+                              fg=_accent("sarcelle"), padx=10, pady=6)
+        cadre.grid(row=0, column=colonne, sticky="nsew", padx=4, pady=4)
+        return cadre
+
+    @staticmethod
+    def _euros(v: float) -> str:
+        return f"{v:,.0f} €".replace(",", " ")
+
+    # ── Saisie ──────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _nombre(texte: str):
+        try:
+            return float(texte.replace(",", ".").replace("€", "").strip())
+        except ValueError:
+            return None
+
+    def _enregistrer_et_calculer(self):
+        from config import sauvegarder_config
+        aj, jours = self._nombre(self.var_aj_rg.get()), self._nombre(self.var_jours_rg.get())
+        if (self.var_aj_rg.get().strip() and aj is None) or \
+                (self.var_jours_rg.get().strip() and jours is None):
+            messagebox.showwarning("Saisie invalide",
+                                   "Entrez des nombres (ex : 42,50 et 180).", parent=self)
+            return
+        self._cfg["rg_aj"] = self.var_aj_rg.get().strip()
+        self._cfg["rg_jours"] = self.var_jours_rg.get().strip()
+        try:
+            sauvegarder_config(self._cfg)
+        except OSError:
+            pass
+        self._calculer()
+
+    # ── Calcul ──────────────────────────────────────────────────────────────
+
+    def _calculer(self):
+        for w in self._frame_blocs.winfo_children():
+            w.destroy()
+        aujourd_hui = _date_today.today()
+        annexe_cfg = self._cfg.get("annexe", "8")
+        taux_csg = self._cfg.get("taux_csg", "plein")
+        contrats = self._reels + (self._prevs if self.var_simuler.get() else [])
+        fenetre = are.fenetre_reference(contrats)
+        brute = 0.0
+        if fenetre["heures"] > 0:
+            brute = are.meilleure_aj(fenetre["heures"], fenetre["salaire"], annexe_cfg, taux_csg)[0]
+        self._bloc_intermittent(fenetre, annexe_cfg, taux_csg, aujourd_hui)
+        self._bloc_option(fenetre, brute, annexe_cfg)
+        self._remplir_liste(fenetre, aujourd_hui)
+
+    VERT, ROUGE, ORANGE, GRIS = "#2E7D32", "#C62828", "#E65100", "#90A4AE"
+
+    def _canvas(self, cadre, largeur: int, hauteur: int) -> tk.Canvas:
+        c = tk.Canvas(cadre, width=largeur, height=hauteur, highlightthickness=0,
+                      bg=cadre.cget("bg"))
+        c.pack(anchor="w", pady=(4, 0))
+        return c
+
+    def _jauge_heures(self, cadre, heures: float):
+        """Progress bar towards 507 h."""
+        larg, h = 400, 18
+        c = self._canvas(cadre, larg, h + 16)
+        pct = min(1.0, heures / are.SEUIL_HEURES)
+        couleur = self.VERT if pct >= 1 else self.ORANGE
+        c.create_rectangle(0, 0, larg, h, fill="#ECEFF1", outline="")
+        c.create_rectangle(0, 0, int(larg * pct), h, fill=couleur, outline="")
+        c.create_text(larg / 2, h / 2, font=("", 9, "bold"),
+                      fill="white" if pct >= 0.55 else "#212121",
+                      text=f"{heures:.0f} h / {are.SEUIL_HEURES} h")
+        manque = are.SEUIL_HEURES - heures
+        c.create_text(0, h + 8, anchor="w", font=("", 8, "bold"),
+                      fill=_accent("vert" if manque <= 0 else "orange"),
+                      text="✓ 507 h atteintes" if manque <= 0 else f"Il manque {manque:.0f} h")
+
+    def _bloc_intermittent(self, fenetre, annexe_cfg, taux_csg, aujourd_hui):
+        cadre = self._bloc(0, "① Nouveau droit intermittent")
+        if not fenetre["fin"]:
+            tk.Label(cadre, text="Aucun AEM à analyser.", fg=_accent("rouge")).pack()
+            return
+        heures = fenetre["heures"]
+        tk.Label(cadre, text=f"Fenêtre : {fenetre['debut']:%d/%m/%Y} → {fenetre['fin']:%d/%m/%Y}",
+                 font=("", 9)).pack(anchor="w")
+        self._jauge_heures(cadre, heures)
+        if heures > 0:
+            brute, nette, _ = are.meilleure_aj(heures, fenetre["salaire"], annexe_cfg, taux_csg)
+            tuiles = tk.Frame(cadre)
+            tuiles.pack(fill=tk.X, pady=(6, 0))
+            for col, (valeur, libelle) in enumerate((
+                    (f"{brute:.2f} €", "AJ brute / jour"),
+                    (f"{nette:.2f} €", "AJ nette / jour"),
+                    (self._euros(brute * are.OPTION_JOURS_INTERMITTENT), "sur 12 mois (brut)"))):
+                tuile = tk.Frame(tuiles, relief=tk.GROOVE, bd=1, padx=4, pady=3)
+                tuile.grid(row=0, column=col, sticky="nsew", padx=2)
+                tuiles.grid_columnconfigure(col, weight=1)
+                tk.Label(tuile, text=valeur, font=("", 11, "bold"), fg=_accent("sarcelle")).pack()
+                tk.Label(tuile, text=libelle, font=("", 8), fg=TH.TEXT_MUTED).pack()
+        sortie, h_sortie = are.prochaine_sortie(fenetre["retenus"], aujourd_hui)
+        if sortie:
+            tk.Label(cadre, text=f"⏱  {h_sortie:.0f} h sortent de la fenêtre le {sortie:%d/%m/%Y}",
+                     font=("", 9, "bold"), fg=_accent("orange")).pack(anchor="w", pady=(6, 0))
+        if self.var_simuler.get():
+            tk.Label(cadre, text="⏳ Prévisionnels inclus", font=("", 8),
+                     fg=_accent("violet")).pack(anchor="w", pady=(2, 0))
+
+    def _bloc_option(self, fenetre: dict, aj_inter: float, annexe_cfg: str):
+        cadre = self._bloc(1, "② Droit d'option")
+        aj_rg = self._nombre(self.var_aj_rg.get()) or 0.0
+        jours_rg = self._nombre(self.var_jours_rg.get()) or 0.0
+        if aj_rg <= 0:
+            tk.Label(cadre, text="Saisissez l'AJ et les jours restants de votre\n"
+                                 "chômage régime général, puis « Calculer ».",
+                     fg=TH.TEXT_MUTED, justify=tk.LEFT).pack(anchor="w")
+            return
+        r = are.droit_option(fenetre["heures"], aj_rg, jours_rg, aj_inter)
+        couleur = self.VERT if r["possible"] else self.ROUGE
+        tk.Label(cadre, text=("✓  OPTION POSSIBLE" if r["possible"] else "✗  PAS ENCORE POSSIBLE"),
+                 bg=couleur, fg="white", font=("", 12, "bold"), pady=6).pack(fill=tk.X)
+        self._regle(cadre, r)
+        self._schema(cadre, r)
+        if not r["possible"]:
+            self._pistes(cadre, r, aj_rg, jours_rg, fenetre, annexe_cfg)
+        tk.Label(cadre, text="Estimation", font=("", 8, "italic"),
+                 fg=TH.TEXT_MUTED).pack(anchor="e")
+
+    def _regle(self, cadre, r: dict):
+        """Rule as a diagram: [507 h] AND ([AJ <= 20 EUR] OR [+30 %])."""
+        c = self._canvas(cadre, 400, 44)
+
+        def pastille(x, ok, texte):
+            couleur = self.VERT if ok else self.ROUGE
+            c.create_rectangle(x, 4, x + 108, 40, fill=couleur, outline="")
+            c.create_text(x + 54, 22, text=("✓ " if ok else "✗ ") + texte,
+                          fill="white", font=("", 9, "bold"))
+
+        pastille(0, r["heures_ok"], "507 h")
+        c.create_text(126, 22, text="ET", font=("", 9, "bold"), fill=TH.TEXT_PRIMARY)
+        pastille(144, r["aj_ok"], f"AJ RG ≤ {are.OPTION_AJ_MAX:.0f} €")
+        c.create_text(270, 22, text="OU", font=("", 9, "bold"), fill=TH.TEXT_PRIMARY)
+        pastille(290, r["montant_ok"], "+30 %")
+
+    def _pistes(self, cadre, r: dict, aj_rg: float, jours_rg: float,
+                fenetre: dict, annexe_cfg: str):
+        """Ways to open the option, as cards (estimates)."""
+        cartes = []
+        if not r["heures_ok"]:
+            cartes.append(("🕐", f"+{are.SEUIL_HEURES - fenetre['heures']:.0f} h",
+                           "à travailler (obligatoire)"))
+        if not r["montant_ok"]:
+            jours = are.jours_general_a_consommer(aj_rg, jours_rg, r["global_intermittent"])
+            if jours >= jours_rg:
+                cartes.append(("📅", "tout", "le reliquat à consommer"))
+            else:
+                cartes.append(("📅", f"{jours} j", f"de régime général\nà consommer (reste {jours_rg - jours:.0f})"))
+            if fenetre["heures"] > 0:
+                brut = are.brut_manquant_option(fenetre["heures"], fenetre["salaire"],
+                                                annexe_cfg, r["seuil_montant"])
+                cartes.append(("💶", "plafond" if brut is None else f"+{self._euros(brut)}",
+                               "de brut intermittent\n(à heures égales)"))
+        if not cartes:
+            return
+        tk.Label(cadre, text="Pour y arriver :", font=("", 9, "bold")).pack(anchor="w", pady=(6, 0))
+        ligne = tk.Frame(cadre)
+        ligne.pack(fill=tk.X)
+        for col, (icone, valeur, libelle) in enumerate(cartes):
+            if col:
+                tk.Label(ligne, text="et" if cartes[col - 1][0] == "🕐" else "ou",
+                         font=("", 8, "bold")).grid(row=0, column=2 * col - 1, padx=2)
+            carte = tk.Frame(ligne, relief=tk.GROOVE, bd=1, padx=4, pady=3)
+            carte.grid(row=0, column=2 * col, sticky="nsew")
+            ligne.grid_columnconfigure(2 * col, weight=1)
+            tk.Label(carte, text=f"{icone} {valeur}", font=("", 11, "bold"),
+                     fg=_accent("orange")).pack()
+            tk.Label(carte, text=libelle, font=("", 8), fg=TH.TEXT_MUTED,
+                     justify=tk.CENTER).pack()
+
+    def _schema(self, cadre, r: dict):
+        """Three bars: remaining general rights, +30 % threshold, new intermittent right."""
+        barres = [
+            ("Reliquat régime général", r["global_general"], self.GRIS),
+            ("Seuil à dépasser (+30 %)", r["seuil_montant"], self.ROUGE),
+            ("Droit intermittent", r["global_intermittent"],
+             self.VERT if r["montant_ok"] else self.ORANGE),
+        ]
+        maxi = max(v for _, v, _ in barres) or 1
+        larg, h = 420, 16
+        x_texte, x_montant = 150, larg - 4
+        x0, utile = x_texte + 6, larg - x_texte - 6 - 72
+        hauteur = len(barres) * (h + 6) + 4
+        c = self._canvas(cadre, larg, hauteur)
+        for i, (libelle, valeur, couleur) in enumerate(barres):
+            y = 2 + i * (h + 6)
+            c.create_text(x_texte, y + h / 2, text=libelle, anchor="e", font=("", 8),
+                          fill=TH.TEXT_PRIMARY)
+            c.create_rectangle(x0, y, x0 + max(2, int(utile * valeur / maxi)), y + h,
+                               fill=couleur, outline="")
+            c.create_text(x_montant, y + h / 2, text=self._euros(valeur), anchor="e",
+                          font=("", 9, "bold"), fill=TH.TEXT_PRIMARY)
+        x_seuil = x0 + int(utile * r["seuil_montant"] / maxi)
+        c.create_line(x_seuil, 0, x_seuil, hauteur, fill=self.ROUGE, dash=(3, 2), width=2)
+
+    def _remplir_liste(self, fenetre: dict, aujourd_hui):
+        self._tree.delete(*self._tree.get_children())
+        retenus = {id(c) for c in fenetre.get("retenus", [])}
+        prochaine, _ = are.prochaine_sortie(fenetre.get("retenus", []), aujourd_hui)
+        prevs_ids = {id(p) for p in self._prevs}
+        lignes = sorted(self._reels + self._prevs, key=lambda c: c.get("date_debut", ""),
+                        reverse=True)
+        for c in lignes:
+            sortie = are.date_sortie_fenetre(c.get("date_debut"))
+            if id(c) in prevs_ids:
+                statut, tag = ("⏳ Prévisionnel (compté)" if id(c) in retenus
+                               else "⏳ Prévisionnel"), "previsionnel"
+            elif id(c) in retenus:
+                statut, tag = "✓ Compté", ""
+                if sortie and sortie == prochaine:
+                    statut, tag = "⚠ Sort bientôt", "prochain"
+            else:
+                statut, tag = "✗ Hors fenêtre", "sorti"
+            self._tree.insert("", tk.END, tags=(tag,) if tag else (), values=(
+                c.get("date_debut", ""), c.get("date_fin", ""), c.get("employeur", ""),
+                c.get("heures", ""), c.get("salaire", ""),
+                f"{sortie:%d/%m/%Y}" if sortie else "", statut))

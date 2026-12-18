@@ -7,6 +7,7 @@ Values checked on 2026-12-16 (SMIC and AE rates re-checked on 2026-12-17) agains
 only France Travail computes the real rights.
 """
 import math
+from datetime import date, timedelta
 
 VALEURS_AU = "janvier 2027"
 
@@ -40,6 +41,16 @@ ANNEXE_PARAMS = {
 
 # Hours per worked day used by France Travail for the SJM
 DIVISEUR_JOURS = {"8": 8, "10": 10}
+
+# Droit d'option (régime général -> annexes 8/10), convention 15/11/2024 annexe 10 art. 26 §2:
+# allowed with 507 h if the remaining general AJ <= 20 EUR, or if the new global
+# amount is at least 30 % above the global amount of the remaining general rights.
+OPTION_AJ_MAX = 20.0
+OPTION_MAJORATION = 0.30
+# Assumption: an intermittent right lasts 12 months (until the date anniversaire)
+OPTION_JOURS_INTERMITTENT = 365
+
+MOIS_FENETRE = 12
 
 
 def aj_brute(nht: float, sr: float, annexe: str) -> tuple:
@@ -124,3 +135,158 @@ def message_rappel_annuel(annee: int, taux_csg: str) -> str:
         "si une version plus récente existe.\n\n"
         "Ouvrir les Paramètres maintenant ?"
     )
+
+
+# ---------------------------------------------------------------------------
+# 12-month sliding window (période de référence) and remaining rights
+# ---------------------------------------------------------------------------
+
+def ajouter_mois(d: date, mois: int) -> date:
+    """Add (or subtract) whole months; 29-31 fall back to the month's last day."""
+    total = d.year * 12 + (d.month - 1) + mois
+    annee, m = divmod(total, 12)
+    m += 1
+    for jour in (d.day, 30, 29, 28):
+        try:
+            return date(annee, m, jour)
+        except ValueError:
+            continue
+    raise ValueError(d)
+
+
+def _to_date(valeur):
+    if isinstance(valeur, date):
+        return valeur
+    try:
+        return date.fromisoformat(str(valeur)[:10])
+    except ValueError:
+        return None
+
+
+def _float(valeur) -> float:
+    try:
+        return float(valeur)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def date_sortie_fenetre(date_debut) -> date | None:
+    """Date from which a contract no longer counts: start + 12 months.
+
+    The window is the 12 months before the last contract end, so a contract
+    drops out as soon as a later contract ends 12 months or more after it started.
+    """
+    d = _to_date(date_debut)
+    return ajouter_mois(d, MOIS_FENETRE) if d else None
+
+
+def fenetre_reference(contrats: list, date_limite=None) -> dict:
+    """Split contracts into those inside / outside the 12-month window.
+
+    `contrats`: dicts with ISO `date_debut`, `date_fin`, `heures`, `salaire`.
+    `date_limite`: only contracts ending on or before it are considered
+    (e.g. the date anniversaire). The window ends on the last contract end.
+    A contract starting before the window is excluded (same rule as Suivi).
+    """
+    limite = _to_date(date_limite) if date_limite else None
+    candidats = []
+    for c in contrats:
+        debut, fin = _to_date(c.get("date_debut")), _to_date(c.get("date_fin"))
+        if not debut or not fin:
+            continue
+        if limite and fin > limite:
+            continue
+        candidats.append((debut, fin, c))
+    if not candidats:
+        return {"fin": None, "debut": None, "retenus": [], "exclus": [],
+                "heures": 0.0, "salaire": 0.0}
+
+    fin_fenetre = max(fin for _, fin, _ in candidats)
+    debut_fenetre = ajouter_mois(fin_fenetre, -MOIS_FENETRE) + timedelta(days=1)
+    retenus = [c for debut, _, c in candidats if debut >= debut_fenetre]
+    exclus = [c for debut, _, c in candidats if debut < debut_fenetre]
+    return {
+        "fin": fin_fenetre,
+        "debut": debut_fenetre,
+        "retenus": retenus,
+        "exclus": exclus,
+        "heures": sum(_float(c.get("heures")) for c in retenus),
+        "salaire": sum(_float(c.get("salaire")) for c in retenus),
+    }
+
+
+def prochaine_sortie(contrats: list, apres) -> tuple:
+    """(date, hours) of the next contracts leaving the window after `apres`."""
+    apres = _to_date(apres)
+    sorties = {}
+    for c in contrats:
+        s = date_sortie_fenetre(c.get("date_debut"))
+        if s and apres and s > apres:
+            sorties[s] = sorties.get(s, 0.0) + _float(c.get("heures"))
+    if not sorties:
+        return None, 0.0
+    d = min(sorties)
+    return d, sorties[d]
+
+
+def droit_option(heures: float, aj_general: float, jours_general: float,
+                 aj_intermittent: float,
+                 jours_intermittent: int = OPTION_JOURS_INTERMITTENT) -> dict:
+    """Estimate whether the droit d'option is open (pure, no I/O)."""
+    global_general = max(0.0, aj_general) * max(0.0, jours_general)
+    global_inter = max(0.0, aj_intermittent) * jours_intermittent
+    heures_ok = heures >= SEUIL_HEURES
+    aj_ok = 0 < aj_general <= OPTION_AJ_MAX
+    seuil = global_general * (1 + OPTION_MAJORATION)
+    montant_ok = global_general > 0 and global_inter >= seuil
+    return {
+        "possible": heures_ok and (aj_ok or montant_ok),
+        "heures_ok": heures_ok,
+        "aj_ok": aj_ok,
+        "montant_ok": montant_ok,
+        "global_general": global_general,
+        "global_intermittent": global_inter,
+        "seuil_montant": seuil,
+    }
+
+
+def jours_general_a_consommer(aj_general: float, jours_general: float,
+                               global_intermittent: float) -> int:
+    """General-regime days to use up so the new right reaches +30 % of what is left."""
+    if aj_general <= 0 or jours_general <= 0:
+        return 0
+    jours_max = global_intermittent / ((1 + OPTION_MAJORATION) * aj_general)
+    return max(0, math.ceil(jours_general - jours_max - 1e-9))
+
+
+def brut_manquant_option(nht: float, sr: float, annexe_cfg: str, seuil_global: float,
+                         jours_intermittent: int = OPTION_JOURS_INTERMITTENT):
+    """Extra gross salary (same hours) for the intermittent global amount to reach
+    `seuil_global`. None if out of reach (AJ ceiling)."""
+    aj_cible = seuil_global / jours_intermittent
+    if meilleure_aj(nht, sr, annexe_cfg)[0] >= aj_cible:
+        return 0.0
+    if aj_cible > PLAFOND_AJ:
+        return None
+    bas, haut = 0.0, 1.0
+    while meilleure_aj(nht, sr + haut, annexe_cfg)[0] < aj_cible:
+        haut *= 2
+        if haut > 10_000_000:
+            return None
+    for _ in range(60):
+        milieu = (bas + haut) / 2
+        if meilleure_aj(nht, sr + milieu, annexe_cfg)[0] >= aj_cible:
+            haut = milieu
+        else:
+            bas = milieu
+    return math.ceil(haut)
+
+
+def meilleure_aj(nht: float, sr: float, annexe_cfg: str, taux_csg: str = "plein") -> tuple:
+    """(aj_brute, aj_nette, annexe) — for '8+10', keep the most favourable annexe."""
+    annexes = ["8", "10"] if annexe_cfg == "8+10" else \
+              [annexe_cfg if annexe_cfg in ("8", "10") else "8"]
+    annexe = max(annexes, key=lambda a: aj_brute(nht, sr, a)[0])
+    brute = aj_brute(nht, sr, annexe)[0]
+    nette = aj_nette(brute, sjm(sr, nht, annexe), taux_csg)[0]
+    return brute, nette, annexe
