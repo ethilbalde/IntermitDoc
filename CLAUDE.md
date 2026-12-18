@@ -33,6 +33,34 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `theme.py` — tokens couleur, palettes clair/sombre (style chaleureux), composants arrondis, `apply_theme()` + `appliquer_theme()`
 - `tests/` — suite pytest (114 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
+## Plan du code (où chercher, pour ne lire que le nécessaire)
+
+**Règle : ne lire que les fichiers utiles à la tâche ; ne pas explorer tout le dépôt.** Repérer d'abord avec `grep -n "^def \|^class " fichier.py`, puis lire seulement la fonction concernée (`ui/onglet_suivi.py` fait 1700 lignes, `ui/onglet_historique.py` 1300).
+
+| Besoin | Où |
+|---|---|
+| Calculs ARE (AJ, SJM, net, franchises, droit d'option, fenêtre 12 mois, rappel annuel) | `are.py` (pur, testé par `tests/test_are.py`) |
+| Nom de fichier `[TYPE] AAAA-MM-JJ Employeur…`, dossier de destination, copie, sync AEM→BP | `classifier.py` : `construire_nom_fichier`, `resoudre_dossier_destination`, `copier_page_classifiee` |
+| Lecture des noms classés, scan du dossier de base (avec cache), dédoublonnage prévisionnels, périodes ARE (anniversaire) | `ui/commun.py` : `_parser_nom_doc`, `_scanner_tous_docs`, `_deduplication_previsionnels`, `_calculer_periodes_anniversaire` |
+| Config, logs, `employeurs.json`, `traites.json` (empreintes), sauvegarde auto | `config.py` |
+| Contrats prévisionnels (CRUD, `previsionnels.json`) / import agenda ICS | `previsionnel.py` / `agenda.py` |
+| Extraction texte PDF, OCR, valeurs AEM / analyse IA (Claude + OpenAI, Gemini, Mistral) | `extractor.py` / `analyzer.py` |
+| Couleurs, polices, composants arrondis, palettes clair/sombre | `theme.py` (`TH.*`) |
+| Fenêtre, navigation latérale, rappel annuel / Paramètres, Boost IA, MAJ | `ui/fenetre_principale.py` / `ui/dialogues.py` |
+| Un onglet | `ui/onglet_<nom>.py` (voir section Onglets UI) |
+| Mise à jour automatique / version | `updater.py` / `version.py` + `installer.iss` |
+| Build | `intermitdoc.spec`, `build.bat`, `installer.iss`, `.github/workflows/` (`tests.yml`, `release.yml`) |
+| Tests | `tests/` : `test_are`, `test_classifier`, `test_config`, `test_previsionnel`, `test_agenda`, `test_analyzer` (rien pour `ui/`, `theme.py`, `extractor.py`) |
+
+**Commandes** : `python -m pytest tests/ -v` · `python -m PyInstaller intermitdoc.spec --noconfirm` · `"C:\Program Files\Inno Setup 7\ISCC.exe" installer.iss` (détails dans « Commandes fréquentes »).
+
+**Pièges connus** (voir aussi la section Dépendances) :
+- Tkinter : `padx`/`pady` à deux valeurs interdits dans le constructeur d'un widget (les passer à `pack`/`grid`) ; ne pas mélanger `grid` et `pack` dans le même parent.
+- `glob`/`rglob("[AEM]*.pdf")` : `[AEM]` est une classe de caractères → `os.walk()` + comparaison exacte.
+- Couleurs : toujours `TH.*` lues à la création du widget, jamais de hex en dur dans `ui/`.
+- `config.py`, `are.py`, `classifier.py` : jamais d'import tkinter au niveau module (les tests tournent sans interface).
+- Ne jamais lire, afficher ni committer `config.json` (clés API), `agenda_liaisons.json`, ni les PDF ou noms d'employeurs réels.
+
 ## Onglets UI (package ui/)
 
 1. **Analyser & Classer** — `onglet_analyse.py` (`TableauPages`, `DialogueEdition`) — glisser-déposer PDF, analyse IA, classification
