@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 4b — Bilan par période."""
+"""Tab 4b — Bilans (bilan par période)."""
 import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
@@ -51,7 +51,7 @@ class OngletRecap(tk.Frame):
         page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
         entete, _sous, actions = TH.entete_page(
-            page, "Bilan par période",
+            page, "Bilans",
             "Tous vos documents et contrats prévus, période par période.")
         entete.pack(fill=tk.X)
         TH.Bouton(actions, "Actualiser", self.actualiser, variante="fort").pack(side=tk.RIGHT)

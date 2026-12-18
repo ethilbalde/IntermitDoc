@@ -496,7 +496,7 @@ def _calculer_periodes_anniversaire(docs: list, cfg: dict) -> list:
     Retourne la liste de périodes [(label, date_debut, date_fin), ...]
     basées sur la date anniversaire configurée (JJ/MM) — les "périodes ARE".
     Si non configurée, retourne des périodes par année calendaire.
-    Partagée par Bilan par période et Revenus pour rester cohérente.
+    Partagée par Bilans et Revenus pour rester cohérente.
     """
     from datetime import date, timedelta
     anniv_str = cfg.get("date_anniversaire", "").strip()

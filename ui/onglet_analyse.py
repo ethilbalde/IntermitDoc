@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tab 1 — Analyser & Classer: page table and analysis dialogs."""
+"""Tab 1 — Classer des PDF: page table and analysis dialogs."""
 import io
 import tkinter as tk
 from tkinter import ttk, messagebox

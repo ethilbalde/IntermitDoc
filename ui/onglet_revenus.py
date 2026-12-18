@@ -57,7 +57,7 @@ def _simuler_facture_ae(surplus_brut: float, taux_abattement: float,
 class OngletRevenus(tk.Frame):
     """
     Vue transversale toutes périodes ARE confondues (mêmes périodes
-    anniversaire que Bilan par période / Suivi, pas l'année calendaire) :
+    anniversaire que Bilans / Mes droits, pas l'année calendaire) :
     évolution du salaire brut, répartition par employeur/type, estimation
     nette, historique du seuil de rentabilité (14 400€), export CSV.
     """
