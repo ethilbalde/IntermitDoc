@@ -30,7 +30,7 @@ Application Python/Tkinter de classification de PDF pour intermittents du specta
 - `are.py` — valeurs officielles ARE (AJ min, plafond, SMIC, seuils CSG…) et calculs purs (AJ A+B+C, SJM, net, franchises), sans tkinter ; vérifiées en déc. 2026, à revoir à chaque revalorisation (1er juillet) et SMIC (1er janvier) ; rappel annuel au démarrage (`FenetrePrincipale._verifier_rappel_annuel`, clé config `rappel_annuel_annee`, réglage `taux_csg`)
 - `previsionnel.py` — CRUD des contrats prévisionnels (previsionnels.json)
 - `agenda.py` — import de prévisionnels depuis un agenda Google (lien ICS)
-- `theme.py` — tokens couleur, 3 palettes, `apply_theme()` + `appliquer_theme()`
+- `theme.py` — tokens couleur, palettes clair/sombre (style chaleureux), composants arrondis, `apply_theme()` + `appliquer_theme()`
 - `tests/` — suite pytest (99 tests, aucune dépendance : ni tkinter, ni API, ni PyMuPDF — seul `pytest` est requis). Lancée par `.github/workflows/tests.yml` à chaque push (Ubuntu + Windows)
 
 ## Onglets UI (package ui/)
@@ -48,13 +48,14 @@ Note : l'onglet "Calcul AEM" (`OngletCalcul`) a été retiré (2026-08-27) — j
 
 ## Système de thèmes (theme.py)
 
-- 3 palettes : `"clair"` (blanc), `"medium"` (gris Tkinter classique), `"sombre"` (fond #2B2B2B)
-- `apply_theme(root)` — init au démarrage, avant toute création de widget
-- `appliquer_theme(root, nom)` — bascule à chaud (met à jour constantes globales + ttk Style + widgets existants)
-- `theme_courant()` — retourne le nom de la palette active
-- Menu **🎨 Thème** dans la barre de menus (☀ Clair / ◑ Medium / ● Sombre)
+- Style « chaleureux » choisi par Florent le 18/12/2026 : fond crème, barre latérale beige, accent doré, titres en serif (Instrument Serif embarquée dans `assets/fonts/`, repli Georgia). 2 palettes seulement : `"clair"` et `"sombre"` (les anciennes 19 palettes ont été retirées ; un nom inconnu en config retombe sur `"clair"` via `nom_valide`)
+- Thème mémorisé dans `config["theme"]`, appliqué au démarrage par `apply_theme(root, nom)` avant toute création de widget ; `appliquer_theme(root, nom)` bascule à chaud (les couleurs codées en dur dans les onglets ne suivent qu'au redémarrage)
+- TOUTES les constantes couleur (`TH.PRIMARY`, `TH.SUCCESS`, `TH.ROW_AEM`, `TH.BTN_SUCCESS`…) dépendent du thème : les lire au moment de créer le widget, jamais de hex en dur dans `ui/`
+- Composants : `TH.Bouton` / `TH.bouton(..., principal=True)` (bouton arrondi dessiné sur Canvas, un seul principal doré par écran), `TH.Carte` (carte arrondie, contenu dans `.inner`), `TH.titre_page`, polices `FONT_TITLE` / `FONT_SECTION` (serif)
+- sv_ttk dessine toujours les widgets ttk (tableaux, champs, listes) ; il repeint tout en gris sur `<<ThemeChanged>>` (événement différé) → `_surveiller_theme_sv` réapplique la palette juste après
+- Barre de titre sombre sous Windows via `DwmSetWindowAttribute` (ctypes, sans dépendance)
+- Navigation : colonne à gauche `NavigationLaterale` (ui/fenetre_principale.py) à la place du `ttk.Notebook` ; `self.navigation.select(page)` / `select()` sans argument renvoie la page courante ; `self.notebook` reste un alias du conteneur des pages
 - **Performance** : option_add utilise des sélecteurs de classe précis (`*Frame`, `*Label`, etc.) — jamais le wildcard `*`
-- Les constantes couleur (`TH.SURFACE`, `TH.TEXT_PRIMARY`, etc.) sont des variables globales mises à jour à chaque changement de thème
 
 ## Contrats prévisionnels (previsionnel.py)
 

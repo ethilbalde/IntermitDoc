@@ -1,329 +1,208 @@
 # -*- coding: utf-8 -*-
 """
-IntermitDoc — Design tokens + multi-theme support.
+IntermitDoc — Design tokens + warm light/dark theme.
 
 Usage:
     import theme as TH
-    TH.apply_theme(root)           # first-run init (before widgets)
-    TH.appliquer_theme(root, "sombre")  # switch at runtime
+    TH.apply_theme(root, "sombre")      # first-run init (before widgets)
+    TH.appliquer_theme(root, "clair")   # switch at runtime
+
+Every color constant below is theme-dependent: read it as TH.NAME at
+widget-creation time, never copy it into a module-level variable.
 """
+import sys
 import tkinter as tk
 from tkinter import ttk
 
+THEMES = ("clair", "sombre")
+THEME_DEFAUT = "clair"
+
 # ---------------------------------------------------------------------------
-# Palette definitions — the only place to add/change color values
+# Palettes — the only place to add/change color values.
+# Warm style: cream surfaces, gold accent, serif titles (validated 2026-12-18).
+# sv_ttk still draws inputs/tables (Windows 11 shapes) underneath.
 # ---------------------------------------------------------------------------
 
 _PALETTES: dict[str, dict] = {
     "clair": {
-        "SURFACE":        "#FFFFFF",
-        "SURFACE_SUBTLE": "#F5F5F5",
-        "BORDER":         "#E0E0E0",
-        "TEXT_PRIMARY":   "#212121",
-        "TEXT_SECONDARY": "#555555",
-        "TEXT_MUTED":     "#888888",
-        "TEXT_DISABLED":  "#9E9E9E",
-        "BTN_SURFACE":    "#EEEEEE",
-        "BTN_HOVER":      "#E0E0E0",
-        "BTN_FG":         "#212121",
         "SV_TTK_THEME":   "light",
-    },
-    "medium": {
-        "SURFACE":        "#F0F0F0",
-        "SURFACE_SUBTLE": "#E4E4E4",
-        "BORDER":         "#C8C8C8",
-        "TEXT_PRIMARY":   "#1A1A1A",
-        "TEXT_SECONDARY": "#444444",
-        "TEXT_MUTED":     "#777777",
-        "TEXT_DISABLED":  "#999999",
-        "BTN_SURFACE":    "#D4D0C8",
-        "BTN_HOVER":      "#C4C0B8",
-        "BTN_FG":         "#1A1A1A",
-        "SV_TTK_THEME":   "light",
+        # Surfaces & text
+        "SURFACE":        "#F8F5EF",
+        "SURFACE_SUBTLE": "#F1ECE2",
+        "CARD":           "#FFFDF9",
+        "BORDER":         "#E6DED0",
+        "TEXT_PRIMARY":   "#23211C",
+        "TEXT_SECONDARY": "#6B655A",
+        "TEXT_MUTED":     "#9A9384",
+        "TEXT_DISABLED":  "#B5AE9F",
+        "BTN_SURFACE":    "#FFFDF9",
+        "BTN_HOVER":      "#F1ECE2",
+        "BTN_FG":         "#23211C",
+        "SIDEBAR":        "#EFE8DC",
+        "SIDEBAR_HOVER":  "#E9E1D3",
+        "SIDEBAR_SEL":    "#E4DCCD",
+        # Accent (gold) + strong neutral button
+        "PRIMARY":        "#B08A2E",
+        "PRIMARY_DARK":   "#8C6D1F",
+        "PRIMARY_DARKER": "#6B5316",
+        "PRIMARY_LIGHT":  "#F5EDD8",
+        "ON_PRIMARY":     "#FFFFFF",
+        "STRONG":         "#1F1D1A",
+        "ON_STRONG":      "#FFFFFF",
+        # Semantic
+        "SUCCESS":        "#2F6B4A",
+        "SUCCESS_LIGHT":  "#E2EEE5",
+        "SUCCESS_MED":    "#C9E0CF",
+        "WARNING":        "#9A5B12",
+        "WARNING_MED":    "#C07A22",
+        "WARNING_LIGHT":  "#FBF0DC",
+        "WARNING_PALE":   "#F6E2BE",
+        "DANGER":         "#B0402E",
+        "DANGER_DARK":    "#8E3022",
+        "DANGER_BRIGHT":  "#C8553D",
+        "DANGER_LIGHT":   "#F8E4DF",
+        "DANGER_MED":     "#F0CBC2",
+        "PURPLE":         "#6A4FB0",
+        "PURPLE_MED":     "#7A5BC7",
+        "PURPLE_LIGHT":   "#EEE8F8",
+        "ON_SEMANTIC":    "#FFFFFF",
+        # Row tints
+        "CONF_MED":       "#FBF0DC",
+        "ROW_AEM":        "#F5EDD8",
+        "ROW_STC":        "#F8E4EA",
+        "ROW_TOTAL":      "#E9E1D3",
+        "ROW_SEP":        "#F1ECE2",
+        "ROW_IGNORE":     "#E6E1D8",
     },
     "sombre": {
-        "SURFACE":        "#2B2B2B",
-        "SURFACE_SUBTLE": "#3C3C3C",
-        "BORDER":         "#555555",
-        "TEXT_PRIMARY":   "#E8E8E8",
-        "TEXT_SECONDARY": "#AAAAAA",
-        "TEXT_MUTED":     "#777777",
-        "TEXT_DISABLED":  "#666666",
-        "BTN_SURFACE":    "#4E4E4E",
-        "BTN_HOVER":      "#5E5E5E",
-        "BTN_FG":         "#E8E8E8",
         "SV_TTK_THEME":   "dark",
-    },
-    # --- Color combos from @design.deb batch 1 ---
-    "bourgogne": {                         # Deep Burgundy + Golden Sand
-        "SURFACE":        "#3D0A0E",
-        "SURFACE_SUBTLE": "#5B0E14",
-        "BORDER":         "#7A2020",
-        "TEXT_PRIMARY":   "#F1E194",
-        "TEXT_SECONDARY": "#D4C060",
-        "TEXT_MUTED":     "#988840",
-        "TEXT_DISABLED":  "#685E30",
-        "BTN_SURFACE":    "#8A1A1A",
-        "BTN_HOVER":      "#A82020",
-        "BTN_FG":         "#F1E194",
-        "SV_TTK_THEME":   "dark",
-    },
-    "violet": {                            # Lemon Chiffon + Ultra Violet
-        "SURFACE":        "#FEFACD",
-        "SURFACE_SUBTLE": "#F0EAA8",
-        "BORDER":         "#C8BA50",
-        "TEXT_PRIMARY":   "#3D2D6B",
-        "TEXT_SECONDARY": "#5F4A8B",
-        "TEXT_MUTED":     "#8070A8",
-        "TEXT_DISABLED":  "#A898C0",
-        "BTN_SURFACE":    "#6A50B8",
-        "BTN_HOVER":      "#5A40A8",
-        "BTN_FG":         "#FEFACD",
-        "SV_TTK_THEME":   "light",
-    },
-    "citrouille": {                        # Pumpkin + Charcoal
-        "SURFACE":        "#1A2E3A",
-        "SURFACE_SUBTLE": "#233D4C",
-        "BORDER":         "#3A5568",
-        "TEXT_PRIMARY":   "#FDEEE0",
-        "TEXT_SECONDARY": "#FDB07E",
-        "TEXT_MUTED":     "#8AAABB",
-        "TEXT_DISABLED":  "#4A6070",
-        "BTN_SURFACE":    "#FD802E",
-        "BTN_HOVER":      "#E87020",
-        "BTN_FG":         "#1A2E3A",
-        "SV_TTK_THEME":   "dark",
-    },
-    "ocean": {                             # Cloudy Sky + Ocean Blue
-        "SURFACE":        "#CBDDE9",
-        "SURFACE_SUBTLE": "#B8CDD8",
-        "BORDER":         "#90B0C8",
-        "TEXT_PRIMARY":   "#183048",
-        "TEXT_SECONDARY": "#2872A1",
-        "TEXT_MUTED":     "#5898B8",
-        "TEXT_DISABLED":  "#90B0C8",
-        "BTN_SURFACE":    "#2872A1",
-        "BTN_HOVER":      "#186090",
-        "BTN_FG":         "#FFFFFF",
-        "SV_TTK_THEME":   "light",
-    },
-    # --- Color combos from @design.deb batch 2 ---
-    "tiffany": {                           # Combo 01 — Dark Gray + Tiffany mint
-        "SURFACE":        "#171717",
-        "SURFACE_SUBTLE": "#252525",
-        "BORDER":         "#2E4A3E",
-        "TEXT_PRIMARY":   "#21F1A8",
-        "TEXT_SECONDARY": "#18C888",
-        "TEXT_MUTED":     "#10A060",
-        "TEXT_DISABLED":  "#0A6040",
-        "BTN_SURFACE":    "#1A5A42",
-        "BTN_HOVER":      "#207050",
-        "BTN_FG":         "#21F1A8",
-        "SV_TTK_THEME":   "dark",
-    },
-    "corail": {                            # Combo 02 — Chill White + True Pink
-        "SURFACE":        "#FFF9FA",
-        "SURFACE_SUBTLE": "#FFE8ED",
-        "BORDER":         "#FFB0C0",
-        "TEXT_PRIMARY":   "#C00830",
-        "TEXT_SECONDARY": "#A00828",
-        "TEXT_MUTED":     "#B84060",
-        "TEXT_DISABLED":  "#D88090",
-        "BTN_SURFACE":    "#FD1843",
-        "BTN_HOVER":      "#E01035",
-        "BTN_FG":         "#FFFFFF",     # white on red — fix critique
-        "SV_TTK_THEME":   "light",
-    },
-    "cyber": {                             # Combo 03 — Charcoal Violet + Cyber Lime
-        "SURFACE":        "#3C1A47",
-        "SURFACE_SUBTLE": "#4E2460",
-        "BORDER":         "#6A3882",
-        "TEXT_PRIMARY":   "#B6FF00",
-        "TEXT_SECONDARY": "#90D000",
-        "TEXT_MUTED":     "#68A000",
-        "TEXT_DISABLED":  "#486800",
-        "BTN_SURFACE":    "#6A3890",
-        "BTN_HOVER":      "#7A48A8",
-        "BTN_FG":         "#B6FF00",
-        "SV_TTK_THEME":   "dark",
-    },
-    "chypre": {                            # Combo 04 — Cyprus teal + Sand beige
-        "SURFACE":        "#004741",
-        "SURFACE_SUBTLE": "#005850",
-        "BORDER":         "#007868",
-        "TEXT_PRIMARY":   "#F0EDE4",
-        "TEXT_SECONDARY": "#C8C5BC",
-        "TEXT_MUTED":     "#909085",
-        "TEXT_DISABLED":  "#606055",
-        "BTN_SURFACE":    "#00A888",
-        "BTN_HOVER":      "#00C0A0",
-        "BTN_FG":         "#003830",
-        "SV_TTK_THEME":   "dark",
-    },
-    "limon": {                             # Combo 05 — Lime Sprout + Fresh Canopy
-        "SURFACE":        "#E4FD97",
-        "SURFACE_SUBTLE": "#D0EC80",
-        "BORDER":         "#A8C860",
-        "TEXT_PRIMARY":   "#2D3E2C",
-        "TEXT_SECONDARY": "#3E5438",
-        "TEXT_MUTED":     "#607850",
-        "TEXT_DISABLED":  "#80A070",
-        "BTN_SURFACE":    "#6A9828",
-        "BTN_HOVER":      "#588020",
-        "BTN_FG":         "#FFFFFF",
-        "SV_TTK_THEME":   "light",
-    },
-    "menthe": {                            # Combo 06 — Milky white + Mantis green
-        "SURFACE":        "#FFFDF1",
-        "SURFACE_SUBTLE": "#F0FAE0",
-        "BORDER":         "#C0E8A0",
-        "TEXT_PRIMARY":   "#2A5A20",
-        "TEXT_SECONDARY": "#3A7828",
-        "TEXT_MUTED":     "#7AB868",
-        "TEXT_DISABLED":  "#A0D090",
-        "BTN_SURFACE":    "#48B038",
-        "BTN_HOVER":      "#389828",
-        "BTN_FG":         "#FFFDF1",
-        "SV_TTK_THEME":   "light",
-    },
-    "curcuma": {                           # Combo 07 — Malt dark + Turmeric gold
-        "SURFACE":        "#2A2312",
-        "SURFACE_SUBTLE": "#3C3218",
-        "BORDER":         "#584820",
-        "TEXT_PRIMARY":   "#FFBE0B",
-        "TEXT_SECONDARY": "#E0A000",
-        "TEXT_MUTED":     "#A87800",
-        "TEXT_DISABLED":  "#705000",
-        "BTN_SURFACE":    "#FFBE0B",
-        "BTN_HOVER":      "#E0A800",
-        "BTN_FG":         "#2A2312",
-        "SV_TTK_THEME":   "dark",
-    },
-    "silver": {                            # Combo 08 — Silver black + Luminous Moss
-        "SURFACE":        "#141414",
-        "SURFACE_SUBTLE": "#222222",
-        "BORDER":         "#2A3A2A",
-        "TEXT_PRIMARY":   "#2BEE34",
-        "TEXT_SECONDARY": "#20C828",
-        "TEXT_MUTED":     "#18A020",
-        "TEXT_DISABLED":  "#0E6814",
-        "BTN_SURFACE":    "#1A5A20",
-        "BTN_HOVER":      "#207028",
-        "BTN_FG":         "#2BEE34",
-        "SV_TTK_THEME":   "dark",
-    },
-    "volcan": {                            # Combo 09 — Noturno navy + Vulcanico red
-        "SURFACE":        "#001621",
-        "SURFACE_SUBTLE": "#002538",
-        "BORDER":         "#003858",
-        "TEXT_PRIMARY":   "#FF4103",
-        "TEXT_SECONDARY": "#E03800",
-        "TEXT_MUTED":     "#A02800",
-        "TEXT_DISABLED":  "#681800",
-        "BTN_SURFACE":    "#FF4103",
-        "BTN_HOVER":      "#E03800",
-        "BTN_FG":         "#001621",
-        "SV_TTK_THEME":   "dark",
-    },
-    "nacre": {                             # Combo 10 — Skin Tone peach + Bridal wine
-        "SURFACE":        "#FFF0E8",
-        "SURFACE_SUBTLE": "#FFE0D0",
-        "BORDER":         "#E8B090",
-        "TEXT_PRIMARY":   "#741A2F",
-        "TEXT_SECONDARY": "#9A2040",
-        "TEXT_MUTED":     "#B85060",
-        "TEXT_DISABLED":  "#D08090",
-        "BTN_SURFACE":    "#A02840",
-        "BTN_HOVER":      "#881E34",
-        "BTN_FG":         "#FFF0E8",
-        "SV_TTK_THEME":   "light",
+        "SURFACE":        "#1E1B17",
+        "SURFACE_SUBTLE": "#2B2721",
+        "CARD":           "#2B2721",
+        "BORDER":         "#3A342B",
+        "TEXT_PRIMARY":   "#F1EBE0",
+        "TEXT_SECONDARY": "#B9B0A2",
+        "TEXT_MUTED":     "#8A8273",
+        "TEXT_DISABLED":  "#6A6357",
+        "BTN_SURFACE":    "#2B2721",
+        "BTN_HOVER":      "#3A342B",
+        "BTN_FG":         "#F1EBE0",
+        "SIDEBAR":        "#27231D",
+        "SIDEBAR_HOVER":  "#312C25",
+        "SIDEBAR_SEL":    "#3A342B",
+        "PRIMARY":        "#D4AF4F",
+        "PRIMARY_DARK":   "#E3C677",
+        "PRIMARY_DARKER": "#EED9A0",
+        "PRIMARY_LIGHT":  "#3D3420",
+        "ON_PRIMARY":     "#1E1B17",
+        "STRONG":         "#F1EBE0",
+        "ON_STRONG":      "#1E1B17",
+        "SUCCESS":        "#7FC79A",
+        "SUCCESS_LIGHT":  "#24392C",
+        "SUCCESS_MED":    "#2E4A38",
+        "WARNING":        "#E8A85A",
+        "WARNING_MED":    "#E09A48",
+        "WARNING_LIGHT":  "#3E3120",
+        "WARNING_PALE":   "#4A3A22",
+        "DANGER":         "#F08A73",
+        "DANGER_DARK":    "#F5A894",
+        "DANGER_BRIGHT":  "#E0705A",
+        "DANGER_LIGHT":   "#432A24",
+        "DANGER_MED":     "#55332B",
+        "PURPLE":         "#B9A6E8",
+        "PURPLE_MED":     "#C7B7EE",
+        "PURPLE_LIGHT":   "#312A42",
+        "ON_SEMANTIC":    "#1E1B17",
+        "CONF_MED":       "#3E3120",
+        "ROW_AEM":        "#3D3420",
+        "ROW_STC":        "#42283A",
+        "ROW_TOTAL":      "#3A342B",
+        "ROW_SEP":        "#2B2721",
+        "ROW_IGNORE":     "#33302A",
     },
 }
 
-_THEME_COURANT = "clair"
+_THEME_COURANT = THEME_DEFAUT
 
 
 def _palette() -> dict:
     return _PALETTES[_THEME_COURANT]
 
 
-# ---------------------------------------------------------------------------
-# Module-level color constants (updated by appliquer_theme)
-# ---------------------------------------------------------------------------
+def nom_valide(nom) -> str:
+    """Map any stored theme name (incl. removed ones like 'medium') to a valid one."""
+    return nom if nom in _PALETTES else THEME_DEFAUT
 
-# Brand primaries — static, not theme-dependent
-PRIMARY         = "#1976D2"
-PRIMARY_DARK    = "#1565C0"
-PRIMARY_DARKER  = "#1A237E"
-PRIMARY_LIGHT   = "#E3F2FD"
-
-# Semantic — static
-SUCCESS         = "#2E7D32"
-SUCCESS_LIGHT   = "#E8F5E9"
-SUCCESS_MED     = "#c8e6c9"
-WARNING         = "#E65100"
-WARNING_MED     = "#F57C00"
-WARNING_LIGHT   = "#FFF8E1"
-WARNING_PALE    = "#FFE0B2"
-DANGER          = "#C62828"
-DANGER_DARK     = "#B71C1C"
-DANGER_BRIGHT   = "#D32F2F"
-DANGER_LIGHT    = "#FFEBEE"
-DANGER_MED      = "#ffcdd2"
-PURPLE          = "#6A1B9A"
-PURPLE_MED      = "#7B1FA2"
-PURPLE_LIGHT    = "#F3E5F5"
-ORANGE_DARK     = "#E65100"
-
-# Confidence / row tints — static
-CONF_HIGH       = SUCCESS_MED
-CONF_MED        = "#fff9c4"
-CONF_LOW        = DANGER_MED
-ROW_AEM         = "#E3F2FD"
-ROW_BP          = SUCCESS_LIGHT
-ROW_CS          = WARNING_LIGHT
-ROW_CT          = WARNING_LIGHT
-ROW_STC         = "#FCE4EC"
-ROW_TOTAL       = "#C5CAE9"
-ROW_SEP         = "#E8EAF6"
-ROW_PREV        = PURPLE_LIGHT
-ROW_OK          = SUCCESS_MED
-ROW_ERR         = DANGER_MED
-ROW_FALLBACK    = WARNING_PALE
-ROW_IGNORE      = "#E0E0E0"
-
-# Button presets — (bg, fg)
-BTN_PRIMARY     = (PRIMARY,       "white")
-BTN_SUCCESS     = ("#388E3C",     "white")
-BTN_SUCCESS_DK  = ("#1B5E20",     "white")
-BTN_DANGER      = (DANGER_BRIGHT, "white")
-BTN_WARNING     = (WARNING_MED,   "white")
-BTN_PURPLE      = (PURPLE,        "white")
-
-# Theme-dependent — updated by appliquer_theme()
-SURFACE         = "#FFFFFF"
-SURFACE_SUBTLE  = "#F5F5F5"
-BORDER          = "#E0E0E0"
-TEXT_PRIMARY    = "#212121"
-TEXT_SECONDARY  = "#555555"
-TEXT_MUTED      = "#888888"
-TEXT_DISABLED   = "#9E9E9E"
-BTN_SURFACE     = "#EEEEEE"
-BTN_HOVER       = "#E0E0E0"
-BTN_FG          = "#212121"
-BTN_NEUTRAL     = (SURFACE, TEXT_PRIMARY)
 
 # ---------------------------------------------------------------------------
-# Typography / spacing — static
+# Module-level color constants — refreshed by _update_globals()
+# (initial values = light palette, so imports before apply_theme still work)
 # ---------------------------------------------------------------------------
 
-FONT_BASE       = ("Segoe UI", 9)
-FONT_SMALL      = ("Segoe UI", 8)
-FONT_BODY       = ("Segoe UI", 10)
-FONT_LABEL      = ("Segoe UI", 9, "bold")
-FONT_HEADING    = ("Segoe UI", 11, "bold")
-FONT_KPI_VALUE  = ("Segoe UI", 16, "bold")
-FONT_KPI_LABEL  = ("Segoe UI", 8)
+SURFACE = SURFACE_SUBTLE = CARD = BORDER = ""
+TEXT_PRIMARY = TEXT_SECONDARY = TEXT_MUTED = TEXT_DISABLED = ""
+BTN_SURFACE = BTN_HOVER = BTN_FG = ""
+SIDEBAR = SIDEBAR_HOVER = SIDEBAR_SEL = ""
+PRIMARY = PRIMARY_DARK = PRIMARY_DARKER = PRIMARY_LIGHT = ON_PRIMARY = ""
+STRONG = ON_STRONG = ""
+SUCCESS = SUCCESS_LIGHT = SUCCESS_MED = ""
+WARNING = WARNING_MED = WARNING_LIGHT = WARNING_PALE = ORANGE_DARK = ""
+DANGER = DANGER_DARK = DANGER_BRIGHT = DANGER_LIGHT = DANGER_MED = ""
+PURPLE = PURPLE_MED = PURPLE_LIGHT = ON_SEMANTIC = ""
+CONF_HIGH = CONF_MED = CONF_LOW = ""
+ROW_AEM = ROW_BP = ROW_CS = ROW_CT = ROW_STC = ROW_TOTAL = ROW_SEP = ""
+ROW_PREV = ROW_OK = ROW_ERR = ROW_FALLBACK = ROW_IGNORE = ""
+BTN_PRIMARY = BTN_SUCCESS = BTN_SUCCESS_DK = BTN_DANGER = ("", "")
+BTN_WARNING = BTN_PURPLE = BTN_NEUTRAL = ("", "")
+
+
+def _update_globals(p: dict) -> None:
+    """Refresh every module-level color constant from palette p."""
+    g = globals()
+    for key, value in p.items():
+        if key != "SV_TTK_THEME":
+            g[key] = value
+    g["ORANGE_DARK"]  = p["WARNING"]
+    g["CONF_HIGH"]    = p["SUCCESS_MED"]
+    g["CONF_LOW"]     = p["DANGER_MED"]
+    g["ROW_BP"]       = p["SUCCESS_LIGHT"]
+    g["ROW_CS"]       = p["WARNING_LIGHT"]
+    g["ROW_CT"]       = p["WARNING_LIGHT"]
+    g["ROW_PREV"]     = p["PURPLE_LIGHT"]
+    g["ROW_OK"]       = p["SUCCESS_MED"]
+    g["ROW_ERR"]      = p["DANGER_MED"]
+    g["ROW_FALLBACK"] = p["WARNING_PALE"]
+    on = p["ON_SEMANTIC"]
+    g["BTN_PRIMARY"]    = (p["PRIMARY"], p["ON_PRIMARY"])
+    g["BTN_SUCCESS"]    = (p["SUCCESS"], on)
+    g["BTN_SUCCESS_DK"] = (p["SUCCESS"], on)
+    g["BTN_DANGER"]     = (p["DANGER_BRIGHT"], on)
+    g["BTN_WARNING"]    = (p["WARNING_MED"], on)
+    g["BTN_PURPLE"]     = (p["PURPLE"], on)
+    g["BTN_NEUTRAL"]    = (p["BTN_SURFACE"], p["BTN_FG"])
+
+
+_update_globals(_palette())
+
+# ---------------------------------------------------------------------------
+# Typography / spacing — static. Segoe UI is the Windows 11 system font.
+# ---------------------------------------------------------------------------
+
+FONT_FAMILY     = "Segoe UI"
+FONT_SERIF      = "Georgia"          # replaced by Instrument Serif once loaded
+FONT_BASE       = (FONT_FAMILY, 10)
+FONT_SMALL      = (FONT_FAMILY, 9)
+FONT_BODY       = (FONT_FAMILY, 10)
+FONT_LABEL      = (FONT_FAMILY, 10, "bold")
+FONT_HEADING    = (FONT_FAMILY, 12, "bold")
+FONT_TITLE      = (FONT_SERIF, 28)
+FONT_KPI_VALUE  = (FONT_FAMILY, 18, "bold")
+FONT_KPI_LABEL  = (FONT_FAMILY, 9)
+FONT_DISPLAY    = (FONT_FAMILY, 30, "bold")
+FONT_NAV        = (FONT_FAMILY, 10)
+FONT_NAV_ACTIVE = (FONT_FAMILY, 10, "bold")
+FONT_BRAND      = (FONT_SERIF, 24)
+FONT_SECTION    = (FONT_SERIF, 18)
 FONT_MONO       = ("Consolas", 9)
 FONT_MONO_MED   = ("Consolas", 10)
 
@@ -339,162 +218,203 @@ PAD_2XL = 24
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _update_globals(p: dict) -> None:
-    """Refresh theme-dependent module-level constants from palette p."""
-    g = globals()
-    for key in ("SURFACE", "SURFACE_SUBTLE", "BORDER",
-                "TEXT_PRIMARY", "TEXT_SECONDARY", "TEXT_MUTED", "TEXT_DISABLED",
-                "BTN_SURFACE", "BTN_HOVER", "BTN_FG"):
-        g[key] = p[key]
-    g["BTN_NEUTRAL"] = (p["SURFACE"], p["TEXT_PRIMARY"])
+def _sv_ttk():
+    try:
+        import sv_ttk
+        return sv_ttk
+    except Exception:
+        return None
 
 
 def _appliquer_options_tk(root: tk.Misc, p: dict) -> None:
     """Set option_add defaults — specific widget classes only (no '*' wildcard)."""
     surf = p["SURFACE"]
     text = p["TEXT_PRIMARY"]
-    btn  = p["BTN_SURFACE"]
-    bhov = p["BTN_HOVER"]
-    bfg  = p["BTN_FG"]
     bord = p["BORDER"]
 
     for cls in ("Frame", "Label", "Canvas", "Toplevel", "LabelFrame"):
         root.option_add(f"*{cls}.background",  surf,  "interactive")
         root.option_add(f"*{cls}.foreground",  text,  "interactive")
 
-    root.option_add("*Entry.background",          surf,  "interactive")
-    root.option_add("*Entry.foreground",          text,  "interactive")
-    root.option_add("*Entry.relief",              "solid", "interactive")
-    root.option_add("*Entry.borderWidth",         "1",   "interactive")
-    root.option_add("*Entry.highlightThickness",  "1",   "interactive")
-    root.option_add("*Entry.highlightColor",      PRIMARY, "interactive")
-    root.option_add("*Entry.highlightBackground", bord,  "interactive")
+    for cls in ("Entry", "Text", "Listbox", "Spinbox"):
+        root.option_add(f"*{cls}.background",          p["CARD"], "interactive")
+        root.option_add(f"*{cls}.foreground",          text,  "interactive")
+        root.option_add(f"*{cls}.insertBackground",    text,  "interactive")
+        root.option_add(f"*{cls}.relief",              "flat", "interactive")
+        root.option_add(f"*{cls}.borderWidth",         "0",   "interactive")
+        root.option_add(f"*{cls}.highlightThickness",  "1",   "interactive")
+        root.option_add(f"*{cls}.highlightColor",      p["PRIMARY"], "interactive")
+        root.option_add(f"*{cls}.highlightBackground", bord,  "interactive")
 
     root.option_add("*Button.relief",           "flat", "interactive")
-    root.option_add("*Button.background",       btn,   "interactive")
-    root.option_add("*Button.foreground",       bfg,   "interactive")
-    root.option_add("*Button.activeBackground", bhov,  "interactive")
-    root.option_add("*Button.activeForeground", bfg,   "interactive")
-    root.option_add("*Button.padX",             "10",  "interactive")
+    root.option_add("*Button.background",       p["BTN_SURFACE"], "interactive")
+    root.option_add("*Button.foreground",       p["BTN_FG"], "interactive")
+    root.option_add("*Button.activeBackground", p["BTN_HOVER"], "interactive")
+    root.option_add("*Button.activeForeground", p["BTN_FG"], "interactive")
+    root.option_add("*Button.highlightThickness", "1", "interactive")
+    root.option_add("*Button.highlightBackground", bord, "interactive")
+    root.option_add("*Button.padX",             "12",  "interactive")
     root.option_add("*Button.padY",             "5",   "interactive")
     root.option_add("*Button.cursor",           "hand2", "interactive")
     root.option_add("*Button.borderWidth",      "0",   "interactive")
 
-    root.option_add("*selectBackground", PRIMARY, "interactive")
-    root.option_add("*selectForeground", "white", "interactive")
+    for cls in ("Checkbutton", "Radiobutton"):
+        root.option_add(f"*{cls}.background",       surf, "interactive")
+        root.option_add(f"*{cls}.foreground",       text, "interactive")
+        root.option_add(f"*{cls}.activeBackground", surf, "interactive")
+        root.option_add(f"*{cls}.selectColor",      p["CARD"], "interactive")
+
+    root.option_add("*Menu.background",       p["CARD"], "interactive")
+    root.option_add("*Menu.foreground",       text, "interactive")
+    root.option_add("*Menu.activeBackground", p["PRIMARY"], "interactive")
+    root.option_add("*Menu.activeForeground", p["ON_PRIMARY"], "interactive")
+    root.option_add("*Menu.relief",           "flat", "interactive")
+
+    root.option_add("*selectBackground", p["PRIMARY"], "interactive")
+    root.option_add("*selectForeground", p["ON_PRIMARY"], "interactive")
 
 
-def _patch_ttk_style(p: dict) -> None:
-    """Update ttk Style tokens to match the current palette."""
-    surf  = p["SURFACE"]
-    sub   = p["SURFACE_SUBTLE"]
-    text  = p["TEXT_PRIMARY"]
-    bsrf  = p["BTN_SURFACE"]
-    bfg   = p["BTN_FG"]
+def _patch_ttk_style(p: dict, sv_actif: bool) -> None:
+    """Align ttk styles with the palette, without overriding sv_ttk's Fluent images."""
+    surf = p["SURFACE"]
+    text = p["TEXT_PRIMARY"]
 
     style = ttk.Style()
+    style.configure(".", font=FONT_BASE)
+    style.configure("TFrame",      background=surf)
+    style.configure("Card.TFrame", background=p["CARD"])
+    style.configure("TLabel",      background=surf, foreground=text)
+    style.configure("TLabelframe", background=surf)
+    style.configure("TLabelframe.Label", background=surf, foreground=text, font=FONT_LABEL)
+    style.configure("TCheckbutton", background=surf, foreground=text)
+    style.configure("TRadiobutton", background=surf, foreground=text)
+    style.configure("Switch.TCheckbutton", background=surf, foreground=text)
+    style.configure("Accent.TButton", font=FONT_LABEL)
+    style.configure("Treeview", rowheight=30, font=FONT_BASE)
+    style.configure("Treeview.Heading", font=FONT_LABEL)
+    style.configure("TNotebook", background=surf)
+    style.configure("TNotebook.Tab", font=FONT_BASE)
 
-    style.configure("TFrame",       background=surf)
-    style.configure("TLabel",       background=surf, foreground=text)
-    style.configure("TLabelframe",  background=surf, foreground=text)
-    style.configure("TLabelframe.Label", background=surf, foreground=text)
-    style.configure("TButton",      background=bsrf, foreground=bfg, relief="flat", padding=(8, 4))
-    style.map("TButton",
-              background=[("active", p["BTN_HOVER"])],
+    if sv_actif:
+        return
+
+    # Fallback when sv_ttk is missing: flat, palette-colored ttk widgets
+    style.configure("TButton", background=p["BTN_SURFACE"], foreground=p["BTN_FG"],
+                    relief="flat", padding=(10, 5))
+    style.map("TButton", background=[("active", p["BTN_HOVER"])],
               foreground=[("disabled", p["TEXT_DISABLED"])])
+    style.configure("Accent.TButton", background=p["PRIMARY"], foreground=p["ON_PRIMARY"])
+    style.configure("Treeview", background=p["CARD"], fieldbackground=p["CARD"], foreground=text)
+    style.configure("Treeview.Heading", background=p["SURFACE_SUBTLE"], foreground=text,
+                    relief="flat", padding=(4, 4))
+    style.map("Treeview", background=[("selected", p["PRIMARY"])],
+              foreground=[("selected", p["ON_PRIMARY"])])
+    style.configure("TNotebook.Tab", padding=(14, 6), background=p["SURFACE_SUBTLE"], foreground=text)
+    style.map("TNotebook.Tab", background=[("selected", surf)])
 
-    style.configure("Treeview",
-                    rowheight=26,
-                    font=("Segoe UI", 9),
-                    background=surf,
-                    fieldbackground=surf,
-                    foreground=text)
-    style.configure("Treeview.Heading",
-                    font=("Segoe UI", 9, "bold"),
-                    padding=(4, 4),
-                    background=sub,
-                    foreground=text,
-                    relief="flat")
-    style.map("Treeview.Heading", relief=[("active", "flat")])
-    style.map("Treeview",
-              background=[("selected", PRIMARY)],
-              foreground=[("selected", "white")])
 
-    style.configure("TNotebook",     background=sub)
-    style.configure("TNotebook.Tab", font=("Segoe UI", 9), padding=(12, 6),
-                    background=sub, foreground=text)
-    style.map("TNotebook.Tab",
-              background=[("selected", surf)],
-              foreground=[("selected", text)])
+# Background colors sv_ttk forces through tk_setPalette (light, dark)
+_FONDS_SV_TTK = {"#fafafa", "#1c1c1c"}
 
-    style.configure("TCombobox",  background=surf, foreground=text,
-                    fieldbackground=surf, selectbackground=PRIMARY,
-                    selectforeground="white")
-    style.configure("TScrollbar", background=sub, troughcolor=surf, arrowcolor=text)
+
+def _jetons(cle: str) -> set:
+    jetons = {pal[cle].lower() for pal in _PALETTES.values()}
+    if cle == "SURFACE":
+        jetons |= _FONDS_SV_TTK
+    if cle == "TEXT_PRIMARY":
+        jetons |= _FONDS_SV_TTK | {"#000000", "black", "systemwindowtext"}
+    return jetons
+
+
+_SURVEILLE: set = set()
+
+
+def _surveiller_theme_sv(root: tk.Misc) -> None:
+    """sv_ttk repaints every widget with its own grey on <<ThemeChanged>>,
+    which fires later from the event loop. Re-apply our palette right after."""
+    classe = root.winfo_class()
+    if classe in _SURVEILLE:
+        return
+    _SURVEILLE.add(classe)
+
+    def _reappliquer(_event=None):
+        p = _palette()
+        _appliquer_options_tk(root, p)
+        _patch_ttk_style(p, True)
+        root.configure(bg=p["SURFACE"])
+        _recolorer_widgets(root, p)
+
+    root.bind_class(classe, "<<ThemeChanged>>", _reappliquer, add="+")
 
 
 def _recolorer_widgets(widget: tk.Misc, p: dict) -> None:
-    """Recursively recolor tk (non-ttk) widgets to match palette p."""
-    surf = p["SURFACE"]
-    text = p["TEXT_PRIMARY"]
-    btn  = p["BTN_SURFACE"]
-    bfg  = p["BTN_FG"]
-
+    """Recursively recolor plain tk widgets that still use a palette color."""
+    if isinstance(widget, (Bouton, Carte)):
+        widget.recolorer()
     cls = widget.winfo_class()
-
-    # Only touch "plain" tk widgets — avoid ttk and custom-colored ones
-    if cls in ("Frame", "Toplevel"):
-        try:
-            widget.configure(bg=surf)
-        except tk.TclError:
-            pass
-    elif cls == "Label":
-        try:
-            # Preserve explicitly set foreground colors (e.g. colored status labels)
-            current_fg = widget.cget("fg")
-            _text_tokens = {p["TEXT_PRIMARY"] for p in _PALETTES.values()}
-            if current_fg in _text_tokens:
-                widget.configure(fg=text)
-            widget.configure(bg=surf)
-        except tk.TclError:
-            pass
-    elif cls == "Canvas":
-        try:
-            widget.configure(bg=surf)
-        except tk.TclError:
-            pass
-    elif cls == "Button":
-        try:
-            current_bg = widget.cget("bg")
-            _btn_tokens = {p["BTN_SURFACE"] for p in _PALETTES.values()}
-            _surf_tokens = {p["SURFACE"] for p in _PALETTES.values()}
-            if current_bg in _btn_tokens | _surf_tokens:
-                widget.configure(bg=btn, fg=bfg, activebackground=p["BTN_HOVER"],
-                                 activeforeground=bfg)
-        except tk.TclError:
-            pass
-    elif cls == "Entry":
-        try:
-            widget.configure(bg=surf, fg=text)
-        except tk.TclError:
-            pass
-    elif cls == "Text":
-        try:
-            widget.configure(bg=surf, fg=text)
-        except tk.TclError:
-            pass
+    try:
+        if cls in ("Frame", "Toplevel", "Canvas", "Label", "LabelFrame",
+                   "Checkbutton", "Radiobutton"):
+            if widget.cget("bg").lower() in _jetons("SURFACE"):
+                widget.configure(bg=p["SURFACE"])
+            elif widget.cget("bg").lower() in _jetons("CARD"):
+                widget.configure(bg=p["CARD"])
+            if cls in ("Label", "Checkbutton", "Radiobutton", "LabelFrame"):
+                for cle in ("TEXT_PRIMARY", "TEXT_SECONDARY", "TEXT_MUTED"):
+                    if widget.cget("fg").lower() in _jetons(cle):
+                        widget.configure(fg=p[cle])
+                        break
+        elif cls == "Button":
+            if widget.cget("bg").lower() in _jetons("BTN_SURFACE") | _jetons("SURFACE"):
+                widget.configure(bg=p["BTN_SURFACE"], fg=p["BTN_FG"],
+                                 activebackground=p["BTN_HOVER"], activeforeground=p["BTN_FG"],
+                                 highlightbackground=p["BORDER"])
+        elif cls in ("Entry", "Text", "Listbox", "Spinbox"):
+            widget.configure(bg=p["CARD"], fg=p["TEXT_PRIMARY"],
+                             insertbackground=p["TEXT_PRIMARY"],
+                             highlightbackground=p["BORDER"])
+    except tk.TclError:
+        pass
 
     for child in widget.winfo_children():
         _recolorer_widgets(child, p)
 
 
+_SERIF_BUNDLED = "Instrument Serif"
+
+
+def _charger_police_serif(root: tk.Misc) -> None:
+    """Load the bundled serif font (Windows, private to the process); fall back to Georgia."""
+    import tkinter.font as tkfont
+    global FONT_SERIF, FONT_TITLE, FONT_BRAND, FONT_SECTION
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from pathlib import Path
+            base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+            ttf = base / "assets" / "fonts" / "InstrumentSerif-Regular.ttf"
+            if ttf.exists():
+                FR_PRIVATE = 0x10
+                ctypes.windll.gdi32.AddFontResourceExW(str(ttf), FR_PRIVATE, 0)
+        except Exception:
+            pass
+    try:
+        familles = set(tkfont.families(root))
+    except tk.TclError:
+        familles = set()
+    FONT_SERIF = _SERIF_BUNDLED if _SERIF_BUNDLED in familles else "Georgia"
+    FONT_TITLE = (FONT_SERIF, 28)
+    FONT_BRAND = (FONT_SERIF, 24)
+    FONT_SECTION = (FONT_SERIF, 18)
+
+
 def _set_fonts(root: tk.Misc) -> None:
-    """Set Segoe UI as the default font globally (once)."""
+    """Set Segoe UI as the default font globally."""
     import tkinter.font as tkfont
     for fname in ("TkDefaultFont", "TkTextFont", "TkMenuFont",
                   "TkHeadingFont", "TkCaptionFont"):
         try:
-            tkfont.nametofont(fname).configure(family="Segoe UI", size=9)
+            tkfont.nametofont(fname).configure(family=FONT_FAMILY, size=10)
         except Exception:
             pass
     try:
@@ -503,58 +423,74 @@ def _set_fonts(root: tk.Misc) -> None:
         pass
 
 
+def _barre_titre(root: tk.Misc, sombre: bool) -> None:
+    """Dark/light native title bar on Windows 10 (20H1+) and 11. No-op elsewhere."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        valeur = ctypes.c_int(1 if sombre else 0)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (19 on pre-20H1 builds)
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(valeur), ctypes.sizeof(valeur)) == 0:
+                break
+        # Force a non-client repaint so the change shows immediately
+        root.wm_attributes("-alpha", 0.99)
+        root.wm_attributes("-alpha", 1.0)
+    except Exception:
+        pass
+
+
+def _appliquer(root: tk.Misc, nom: str, initial: bool) -> None:
+    global _THEME_COURANT
+    _THEME_COURANT = nom_valide(nom)
+    p = _palette()
+    _update_globals(p)
+
+    sv = _sv_ttk()
+    sv_actif = False
+    if sv is not None:
+        try:
+            sv.set_theme(p["SV_TTK_THEME"])
+            sv_actif = True
+            _surveiller_theme_sv(root)
+        except Exception:
+            pass
+    if not sv_actif and initial:
+        style = ttk.Style(root)
+        for nom_style in ("vista", "clam"):
+            try:
+                style.theme_use(nom_style)
+                break
+            except tk.TclError:
+                continue
+
+    root.configure(bg=p["SURFACE"])
+    _appliquer_options_tk(root, p)
+    if initial:
+        _set_fonts(root)
+        _charger_police_serif(root)
+    _patch_ttk_style(p, sv_actif)
+    if not initial:
+        _recolorer_widgets(root, p)
+    _barre_titre(root, p["SV_TTK_THEME"] == "dark")
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
 
-def apply_theme(root: tk.Tk) -> None:
-    """
-    Initialize the theme system (call once, BEFORE any widgets are created).
-    Uses sv_ttk if available, then sets tk defaults.
-    """
-    global _THEME_COURANT
-    _THEME_COURANT = "clair"
-    p = _palette()
-    _update_globals(p)
-
-    try:
-        import sv_ttk
-        sv_ttk.set_theme(p["SV_TTK_THEME"])
-    except Exception:
-        style = ttk.Style(root)
-        try:
-            style.theme_use("vista")
-        except tk.TclError:
-            style.theme_use("clam")
-
-    root.configure(bg=p["SURFACE"])
-    _appliquer_options_tk(root, p)
-    _set_fonts(root)
-    _patch_ttk_style(p)
+def apply_theme(root: tk.Tk, nom: str = THEME_DEFAUT) -> None:
+    """Initialize the theme (call once, BEFORE any widget is created)."""
+    _appliquer(root, nom, initial=True)
 
 
 def appliquer_theme(root: tk.Tk, nom: str) -> None:
-    """
-    Switch to a different theme at runtime.
-    nom: "clair" | "medium" | "sombre"
-    """
-    global _THEME_COURANT
-    if nom not in _PALETTES:
-        return
-    _THEME_COURANT = nom
-    p = _palette()
-    _update_globals(p)
-
-    try:
-        import sv_ttk
-        sv_ttk.set_theme(p["SV_TTK_THEME"])
-    except Exception:
-        pass
-
-    root.configure(bg=p["SURFACE"])
-    _appliquer_options_tk(root, p)
-    _patch_ttk_style(p)
-    _recolorer_widgets(root, p)
+    """Switch theme at runtime. Widgets with hard-coded colors keep them until rebuilt."""
+    _appliquer(root, nom, initial=False)
 
 
 def theme_courant() -> str:
@@ -562,11 +498,137 @@ def theme_courant() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Widget helpers
+# Widget helpers (Windows 11 look)
 # ---------------------------------------------------------------------------
 
+def _arrondi(cv: tk.Canvas, x0, y0, x1, y1, rayon, **kw) -> int:
+    r = rayon
+    pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
+           x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0]
+    return cv.create_polygon(pts, smooth=True, splinesteps=24, **kw)
+
+
+def _fond_parent(parent) -> str:
+    try:
+        return parent.cget("bg")
+    except tk.TclError:
+        return SURFACE
+
+
+class Bouton(tk.Canvas):
+    """Rounded button drawn on a Canvas.
+
+    variante: "principal" (gold), "fort" (dark/neutral strong) or "secondaire" (outlined).
+    """
+
+    def __init__(self, parent, text: str, command=None, variante: str = "secondaire",
+                 largeur: int | None = None, hauteur: int = 34, state: str = "normal"):
+        super().__init__(parent, highlightthickness=0, bd=0, cursor="hand2",
+                         height=hauteur, bg=_fond_parent(parent))
+        import tkinter.font as tkfont
+        self._texte, self._command, self._variante = text, command, variante
+        self._hauteur, self._etat, self._survol = hauteur, state, False
+        police = FONT_LABEL if variante != "secondaire" else FONT_BASE
+        self._police = police
+        mesure = tkfont.Font(family=police[0], size=police[1],
+                             weight=police[2] if len(police) > 2 else "normal").measure(text)
+        self.configure(width=largeur or mesure + 32)
+        self.bind("<Configure>", lambda _e: self._dessiner())
+        self.bind("<Enter>", lambda _e: self._set_survol(True))
+        self.bind("<Leave>", lambda _e: self._set_survol(False))
+        self.bind("<ButtonRelease-1>", self._clic)
+        self._dessiner()
+
+    def _couleurs(self) -> tuple[str, str, str]:
+        if self._etat == "disabled":
+            return SURFACE_SUBTLE, TEXT_DISABLED, BORDER
+        if self._variante == "principal":
+            fond = PRIMARY_DARK if self._survol else PRIMARY
+            return fond, ON_PRIMARY, fond
+        if self._variante == "fort":
+            fond = _darken(STRONG, 25) if self._survol else STRONG
+            return fond, ON_STRONG, fond
+        return (BTN_HOVER if self._survol else BTN_SURFACE), BTN_FG, BORDER
+
+    def _dessiner(self) -> None:
+        self.delete("all")
+        fond, texte, bord = self._couleurs()
+        w = int(self.cget("width")) if self.winfo_width() <= 1 else self.winfo_width()
+        h = self._hauteur
+        _arrondi(self, 1, 1, w - 2, h - 2, 9, fill=fond, outline=bord)
+        self.create_text(w / 2, h / 2, text=self._texte, fill=texte, font=self._police)
+
+    def _set_survol(self, dedans: bool) -> None:
+        self._survol = dedans and self._etat != "disabled"
+        self._dessiner()
+
+    def _clic(self, event) -> None:
+        if self._etat == "disabled" or not self._command:
+            return
+        if 0 <= event.x <= self.winfo_width() and 0 <= event.y <= self.winfo_height():
+            self._command()
+
+    def configure_etat(self, state: str) -> None:
+        self._etat = state
+        self.configure(cursor="" if state == "disabled" else "hand2")
+        self._dessiner()
+
+    def recolorer(self) -> None:
+        self.configure(bg=_fond_parent(self.master))
+        self._dessiner()
+
+
+def bouton(parent, text: str, command=None, principal: bool = False, **kwargs) -> "Bouton":
+    """Rounded button. principal=True gives the gold accent — one per screen."""
+    return Bouton(parent, text, command, variante="principal" if principal else "secondaire",
+                  **kwargs)
+
+
+class Carte(tk.Canvas):
+    """Rounded card. Put content in .inner (a Frame with bg=TH.CARD)."""
+
+    def __init__(self, parent, padding: int = 20, rayon: int = 14):
+        super().__init__(parent, highlightthickness=0, bd=0, height=10, width=1,
+                         bg=_fond_parent(parent))
+        self._pad, self._rayon = padding, rayon
+        self.inner = tk.Frame(self, bg=CARD)
+        self._win = self.create_window(padding, padding, window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", lambda _e: self._dessiner())
+        self.bind("<Configure>", lambda _e: self._dessiner())
+
+    def _dessiner(self) -> None:
+        w = self.winfo_width()
+        h = self.inner.winfo_reqheight() + 2 * self._pad
+        if int(self.cget("height")) != h:
+            self.configure(height=h)
+        self.delete("fond")
+        _arrondi(self, 1, 1, w - 2, h - 2, self._rayon, fill=CARD, outline=BORDER, tags="fond")
+        self.tag_lower("fond")
+        self.itemconfigure(self._win, width=max(1, w - 2 * self._pad))
+
+    def recolorer(self) -> None:
+        self.configure(bg=_fond_parent(self.master))
+        self.inner.configure(bg=CARD)
+        self._dessiner()
+
+
+def carte(parent, padding: int = 20) -> "Carte":
+    return Carte(parent, padding=padding)
+
+
+def titre_page(parent, titre: str, sous_titre: str = "") -> tk.Frame:
+    """Page title block: large title + optional secondary line."""
+    bloc = tk.Frame(parent, bg=SURFACE)
+    tk.Label(bloc, text=titre, font=FONT_TITLE, fg=TEXT_PRIMARY, bg=SURFACE,
+             anchor="w").pack(anchor="w")
+    if sous_titre:
+        tk.Label(bloc, text=sous_titre, font=FONT_BASE, fg=TEXT_SECONDARY, bg=SURFACE,
+                 anchor="w").pack(anchor="w")
+    return bloc
+
+
 def btn(parent, text: str, command=None, preset=None, **kwargs) -> tk.Button:
-    """tk.Button with consistent styling. preset = (bg, fg)."""
+    """Legacy flat tk.Button. preset = (bg, fg). Prefer bouton() for new code."""
     if preset is None:
         preset = BTN_NEUTRAL
     bg, fg = preset
@@ -577,8 +639,8 @@ def btn(parent, text: str, command=None, preset=None, **kwargs) -> tk.Button:
         bg=bg,
         fg=fg,
         relief=tk.FLAT,
-        padx=kwargs.pop("padx", PAD_MD),
-        pady=kwargs.pop("pady", PAD_SM - 1),
+        padx=kwargs.pop("padx", PAD_LG),
+        pady=kwargs.pop("pady", PAD_SM),
         cursor="hand2",
         activebackground=_darken(bg),
         activeforeground=fg,
@@ -595,15 +657,15 @@ def _darken(hex_color: str, amount: int = 20) -> str:
     return f"#{max(0,r-amount):02x}{max(0,g-amount):02x}{max(0,b-amount):02x}"
 
 
-def section_title(parent, text: str, color: str = PRIMARY_DARKER) -> tk.Label:
-    return tk.Label(parent, text=text, font=FONT_HEADING, fg=color, anchor="w")
+def section_title(parent, text: str, color: str | None = None) -> tk.Label:
+    return tk.Label(parent, text=text, font=FONT_HEADING,
+                    fg=color or TEXT_PRIMARY, anchor="w")
 
 
-def kpi_card(parent, label: str, value: str = "—",
-             value_color: str = PRIMARY_DARK) -> tuple:
+def kpi_card(parent, label: str, value: str = "—", value_color: str | None = None) -> tuple:
     frame = tk.Frame(parent, padx=PAD_MD, pady=PAD_SM)
-    lbl_val  = tk.Label(frame, text=value, font=FONT_KPI_VALUE,
-                        fg=value_color, anchor="center")
+    lbl_val = tk.Label(frame, text=value, font=FONT_KPI_VALUE,
+                       fg=value_color or TEXT_PRIMARY, anchor="center")
     lbl_val.pack()
     lbl_name = tk.Label(frame, text=label, font=FONT_KPI_LABEL,
                         fg=TEXT_MUTED, anchor="center")
