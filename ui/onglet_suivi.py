@@ -307,7 +307,7 @@ class OngletSuivi(tk.Frame):
     def _construire(self):
         cfg_init = self._cfg_getter()
         today = _date_today.today()
-        # Inputs live in the "Changer de période…" dialog; the variables stay here
+        # Inputs live in the "Date anniversaire…" dialog; the variables stay here
         self.var_dossier = tk.StringVar()
         self.var_date_ann_suivi = tk.StringVar(value=cfg_init.get("date_anniversaire", ""))
         self.var_date_debut = tk.StringVar(value=str(today.replace(year=today.year - 1)))
@@ -335,7 +335,7 @@ class OngletSuivi(tk.Frame):
         droite = tk.Frame(entete, bg=TH.SURFACE)
         droite.pack(side=tk.RIGHT, anchor="n", pady=(8, 0))
         TH.Bouton(droite, "Actualiser", self._actualiser, variante="fort").pack(side=tk.RIGHT)
-        TH.Bouton(droite, "Changer de période…", self._ouvrir_periode).pack(
+        TH.Bouton(droite, "Date anniversaire…", self._ouvrir_periode).pack(
             side=tk.RIGHT, padx=(0, 10))
 
         # ── Carte principale : heures ─────────────────────────────────────
@@ -423,7 +423,6 @@ class OngletSuivi(tk.Frame):
         for texte, commande in (
                 ("Calculer l'ARE et les congés spectacle", self._ouvrir_calcul_are),
                 ("Droit d'option", self._ouvrir_droit_option),
-                ("+ Contrat prévisionnel", self._ajouter_previsionnel),
                 ("Exporter le bilan en PDF", self._exporter_pdf)):
             TH.Bouton(actions, texte, commande).pack(side=tk.LEFT, padx=(0, 10))
 
@@ -460,7 +459,7 @@ class OngletSuivi(tk.Frame):
         date_ann_str = self._cfg_getter().get("date_anniversaire", "").strip()
         urgence, couleur = "", TH.TEXT_SECONDARY
         if not date_ann_str:
-            suite = "Date anniversaire non définie (Changer de période…)."
+            suite = "Date anniversaire non définie (bouton « Date anniversaire… »)."
         else:
             try:
                 jour, mois = int(date_ann_str[:2]), int(date_ann_str[3:5])
@@ -849,7 +848,7 @@ class DialoguePeriode(tk.Toplevel):
     def __init__(self, onglet: "OngletSuivi"):
         super().__init__(onglet)
         self._onglet = onglet
-        self.title("Changer de période")
+        self.title("Date anniversaire")
         self.configure(bg=TH.SURFACE)
         self.resizable(False, False)
         self.transient(onglet.winfo_toplevel())
@@ -1049,14 +1048,14 @@ class DialogueCalculARE(tk.Toplevel):
 
     def _construire(self):
         # En-tête
-        hdr = tk.Frame(self, bg="#E65100")
+        hdr = tk.Frame(self, bg=TH.WARNING)
         hdr.pack(fill=tk.X)
         tk.Label(hdr, text="Estimation ARE & Congés Spectacle",
-                 bg="#E65100", fg="white",
+                 bg=TH.WARNING, fg=TH.ON_SEMANTIC,
                  font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
         annexe = self._cfg.get("annexe", "?")
         tk.Label(hdr, text=f"Annexe {annexe} — valeurs {are.VALEURS_AU}",
-                 bg="#E65100", fg="#FFE0CC",
+                 bg=TH.WARNING, fg=TH.ON_SEMANTIC,
                  font=("", 9)).pack(side=tk.RIGHT, padx=14)
 
         # Zone principale scrollable
@@ -1090,14 +1089,13 @@ class DialogueCalculARE(tk.Toplevel):
         tk.Label(frame_bas,
                  text="⚠  Ces estimations sont indicatives. Seul France Travail peut calculer vos droits exacts.\n"
                       f"Valeurs {are.VALEURS_AU} — peuvent évoluer. Vérifiez sur www.francetravail.fr",
-                 font=("", 8), fg="#B71C1C", justify=tk.CENTER).pack()
-        tk.Button(frame_bas, text="Fermer", command=self.destroy,
-                  padx=14, pady=4).pack(pady=4)
+                 font=("", 8), fg=TH.DANGER, justify=tk.CENTER).pack()
+        TH.Bouton(frame_bas, "Fermer", self.destroy).pack(pady=4)
 
     def _section(self, titre: str, couleur: str) -> tk.Frame:
         """Crée une section titrée dans le frame scrollable."""
         lbl_titre = tk.Label(self._frame_inner, text=titre,
-                              font=("", 10, "bold"), fg="white",
+                              font=("", 10, "bold"), fg=TH.ON_SEMANTIC,
                               bg=couleur, anchor="w", padx=8, pady=4)
         lbl_titre.pack(fill=tk.X, pady=(12, 0))
         frame = tk.Frame(self._frame_inner, relief=tk.GROOVE, bd=1,
@@ -1106,7 +1104,7 @@ class DialogueCalculARE(tk.Toplevel):
         return frame
 
     def _ligne(self, parent, label: str, valeur: str,
-               couleur_val="#1565C0", gras_val=False, note: str = ""):
+               couleur_val=TH.PRIMARY_DARK, gras_val=False, note: str = ""):
         """Ajoute une ligne label / valeur dans une section."""
         row = tk.Frame(parent)
         row.pack(fill=tk.X, pady=2)
@@ -1120,7 +1118,7 @@ class DialogueCalculARE(tk.Toplevel):
                      fg="#888").pack(side=tk.LEFT)
 
     def _separateur(self, parent):
-        tk.Frame(parent, height=1, bg="#DDDDDD").pack(fill=tk.X, pady=4)
+        tk.Frame(parent, height=1, bg=TH.BORDER).pack(fill=tk.X, pady=4)
 
     # ── Helpers calcul ───────────────────────────────────────────────────────
 
@@ -1152,28 +1150,28 @@ class DialogueCalculARE(tk.Toplevel):
             annexes_a_calculer = ["8"]  # défaut
 
         # ── Section 1 : Éligibilité ──────────────────────────────────────
-        f1 = self._section("1 — Éligibilité", "#37474F")
+        f1 = self._section("1 — Éligibilité", TH.TEXT_SECONDARY)
         self._ligne(f1, "Heures travaillées sur la période",
                     f"{total_h:.0f} h",
-                    couleur_val="#2E7D32" if total_h >= 507 else "#C62828", gras_val=True)
+                    couleur_val=TH.SUCCESS if total_h >= 507 else TH.DANGER, gras_val=True)
         self._ligne(f1, "Seuil minimum requis", "507 heures")
         if 338 <= total_h < 507:
             self._ligne(f1, "⚠ Clause de rattrapage possible",
                         "338-506h + 5 ans d'ancienneté → +6 mois",
-                        couleur_val="#E65100")
+                        couleur_val=TH.WARNING)
         self._ligne(f1, "Statut",
                     "✓ Droits ouverts" if droits else "✗ Droits non ouverts — 507h non atteintes",
-                    couleur_val="#2E7D32" if droits else "#C62828", gras_val=True)
+                    couleur_val=TH.SUCCESS if droits else TH.DANGER, gras_val=True)
         labels_annexe = {"8": "Annexe 8 (Technicien)", "10": "Annexe 10 (Artiste)",
                          "8+10": "Annexes 8 & 10"}
         self._ligne(f1, "Annexe", labels_annexe.get(annexe, "non définie"),
-                    couleur_val="#1565C0")
+                    couleur_val=TH.PRIMARY_DARK)
         tk.Label(f1,
                  text="Date anniversaire = 365 jours après la fin de votre dernier contrat (FCT).",
                  font=("", 8), fg="#666").pack(anchor="w", pady=(4, 0))
 
         # ── Section 2 : SJR ─────────────────────────────────────────────
-        f2 = self._section("2 — Salaire Journalier de Référence (SJR)", "#1565C0")
+        f2 = self._section("2 — Salaire Journalier de Référence (SJR)", TH.PRIMARY_DARK)
         self._ligne(f2, "Total salaire brut de la période", f"{total_sal:.2f} €")
         self._ligne(f2, "Jours calendaires de la période",  f"{nb_jours} jours")
         self._ligne(f2, "SJR = salaire ÷ jours calendaires",
@@ -1189,7 +1187,7 @@ class DialogueCalculARE(tk.Toplevel):
             params = self.ANNEXE_PARAMS[ann]
             plancher = params[7]
             label_ann = {"8": "Annexe 8 — Technicien", "10": "Annexe 10 — Artiste"}[ann]
-            couleur_ann = "#E65100" if ann == "8" else "#6A1B9A"
+            couleur_ann = TH.WARNING if ann == "8" else TH.PURPLE_MED
 
             f3 = self._section(f"3 — AJR {label_ann}", couleur_ann)
 
@@ -1243,13 +1241,13 @@ class DialogueCalculARE(tk.Toplevel):
                             note=f"CSG : {libelle_csg}, à régler dans Paramètres")
             self._ligne(f3, "AJR nette estimée",
                         f"{aj_nette:.2f} €/jour", gras_val=True,
-                        couleur_val="#2E7D32")
+                        couleur_val=TH.SUCCESS)
             self._separateur(f3)
             self._ligne(f3, "Mensuel brut estimé (sur 30 j)",
                         f"{mensuel_brut:.0f} €/mois")
             self._ligne(f3, "Mensuel net estimé (sur 30 j)",
                         f"{mensuel_net:.0f} €/mois", gras_val=True,
-                        couleur_val="#2E7D32")
+                        couleur_val=TH.SUCCESS)
             resultats_annexe[ann] = {
                 "aj_brute": aj_brute, "aj_nette": aj_nette,
                 "mensuel_brut": mensuel_brut, "mensuel_net": mensuel_net,
@@ -1264,7 +1262,7 @@ class DialogueCalculARE(tk.Toplevel):
         mensuel_net  = res["mensuel_net"]
 
         # ── Section 4 : Durée & Franchise ───────────────────────────────
-        f4 = self._section("4 — Durée d'indemnisation & Franchises", "#6A1B9A")
+        f4 = self._section("4 — Durée d'indemnisation & Franchises", TH.PURPLE_MED)
 
         ann0 = annexes_a_calculer[0]
         nb_jours_contrats = are.jours_travailles(total_h, ann0)
@@ -1292,7 +1290,7 @@ class DialogueCalculARE(tk.Toplevel):
         self._separateur(f4)
         self._ligne(f4, "Total jours non indemnisés",
                     f"{total_attente} jours", gras_val=True,
-                    couleur_val="#6A1B9A")
+                    couleur_val=TH.PURPLE_MED)
         self._ligne(f4, "Jours indemnisables (sans travailler)",
                     f"{jours_indemnises} jours (~{jours_indemnises//30} mois)")
         self._separateur(f4)
@@ -1301,17 +1299,17 @@ class DialogueCalculARE(tk.Toplevel):
                     note="si vous ne travaillez pas du tout")
         self._ligne(f4, "Total ARE net sur 12 mois",
                     f"{total_are_net:.0f} €", gras_val=True,
-                    couleur_val="#2E7D32")
+                    couleur_val=TH.SUCCESS)
 
         # ── Section 5 : Congés Spectacle ────────────────────────────────
-        f5 = self._section("5 — Congés Spectacle (Audiens / CCS)", "#2E7D32")
+        f5 = self._section("5 — Congés Spectacle (Audiens / CCS)", TH.SUCCESS)
 
         conges_estim = total_sal * self.CONGES_PCT
 
         self._ligne(f5, "Total salaire brut de la période", f"{total_sal:.2f} €")
         self._ligne(f5, "Estimation (≈ 10% du brut, ordre de grandeur)",
                     f"≈ {conges_estim:.2f} €", gras_val=True,
-                    couleur_val="#2E7D32")
+                    couleur_val=TH.SUCCESS)
         tk.Label(f5,
                  text=("Le montant exact dépend des déclarations de chaque employeur à la CCS.\n"
                        "Vérifiez votre solde réel sur : espacepersonnel.audiens.org"),
@@ -1319,7 +1317,7 @@ class DialogueCalculARE(tk.Toplevel):
                  ).pack(anchor="w", pady=(4, 0))
 
         # ── Section 6 : Récapitulatif ────────────────────────────────────
-        f6 = self._section("6 — Récapitulatif", "#1A237E")
+        f6 = self._section("6 — Récapitulatif", TH.PRIMARY_DARK)
 
         recap = [
             ("AJR brute",          f"{aj_brute:.2f} €/jour"),
@@ -1337,14 +1335,14 @@ class DialogueCalculARE(tk.Toplevel):
             tk.Label(row, text=label, width=28, anchor="w",
                      font=("", 10)).pack(side=tk.LEFT)
             tk.Label(row, text=val, font=("", 11, "bold"),
-                     fg="#1A237E").pack(side=tk.LEFT)
+                     fg=TH.PRIMARY_DARK).pack(side=tk.LEFT)
 
         # Barre visuelle AJR brute vs nette
-        tk.Frame(f6, height=1, bg="#DDDDDD").pack(fill=tk.X, pady=6)
+        tk.Frame(f6, height=1, bg=TH.BORDER).pack(fill=tk.X, pady=6)
         tk.Label(f6, text="AJR journalière estimée :",
                  font=("", 9, "bold")).pack(anchor="w")
 
-        canvas_recap = tk.Canvas(f6, height=50, highlightthickness=0, bg="white")
+        canvas_recap = tk.Canvas(f6, height=50, highlightthickness=0, bg=TH.CARD)
         canvas_recap.pack(fill=tk.X, pady=4)
         canvas_recap.update_idletasks()
         W = canvas_recap.winfo_width() or 560
@@ -1354,16 +1352,16 @@ class DialogueCalculARE(tk.Toplevel):
         w_net    = int((W - 8) * min(1.0, aj_nette  / self.PLAFOND_AJ))
 
         canvas_recap.create_rectangle(4, 6, 4+w_brut, 24,
-                                       fill="#90CAF9", outline="")
+                                       fill=TH.PRIMARY, outline="")
         canvas_recap.create_text(4+w_brut+4, 15,
                                   text=f"{aj_brute:.2f}€/j brut",
                                   anchor="w", font=("", 8), fill="#555")
         canvas_recap.create_rectangle(4, 28, 4+w_net, 46,
-                                       fill="#2E7D32", outline="")
+                                       fill=TH.SUCCESS, outline="")
         canvas_recap.create_text(4+w_net+4, 37,
                                   text=f"{aj_nette:.2f}€/j net",
                                   anchor="w", font=("", 8, "bold"),
-                                  fill="#2E7D32")
+                                  fill=TH.SUCCESS)
 
 
 # ---------------------------------------------------------------------------
@@ -1374,7 +1372,9 @@ class DialogueDroitOption(tk.Toplevel):
     """Compare the remaining general unemployment rights (typed in) with the
     intermittent right estimated on the 12-month sliding window."""
 
-    COULEUR = "#00695C"
+    @property
+    def COULEUR(self):
+        return TH.SUCCESS
     SOURCES = (
         ("France Travail : le droit d'option",
          "https://www.francetravail.fr/spectacle/spectacle--intermittents/spectacle-droit-d-option.html"),
@@ -1421,10 +1421,10 @@ class DialogueDroitOption(tk.Toplevel):
     def _construire(self):
         hdr = tk.Frame(self, bg=self.COULEUR)
         hdr.pack(fill=tk.X)
-        tk.Label(hdr, text="Droit d'option", bg=self.COULEUR, fg="white",
+        tk.Label(hdr, text="Droit d'option", bg=self.COULEUR, fg=TH.ON_SEMANTIC,
                  font=("", 13, "bold"), pady=10).pack(side=tk.LEFT, padx=14)
         tk.Label(hdr, text=f"Annexe {self._cfg.get('annexe', '8')} — valeurs {are.VALEURS_AU}",
-                 bg=self.COULEUR, fg="#B2DFDB", font=("", 9)).pack(side=tk.RIGHT, padx=14)
+                 bg=self.COULEUR, fg=TH.ON_SEMANTIC, font=("", 9)).pack(side=tk.RIGHT, padx=14)
 
         saisie = tk.LabelFrame(self, text="Mon chômage régime général (à saisir)",
                                font=("", 10, "bold"), fg=_accent("sarcelle"), padx=10, pady=6)
@@ -1433,8 +1433,8 @@ class DialogueDroitOption(tk.Toplevel):
         tk.Entry(saisie, textvariable=self.var_aj_rg, width=10).grid(row=0, column=1, sticky="w", padx=4)
         tk.Label(saisie, text="Jours restants :").grid(row=0, column=2, sticky="w", padx=(16, 0))
         tk.Entry(saisie, textvariable=self.var_jours_rg, width=10).grid(row=0, column=3, sticky="w", padx=4)
-        tk.Button(saisie, text="Calculer", command=self._enregistrer_et_calculer,
-                  bg=self.COULEUR, fg="white", padx=10).grid(row=0, column=4, padx=(16, 0))
+        TH.Bouton(saisie, "Calculer", self._enregistrer_et_calculer,
+                  variante="principal").grid(row=0, column=4, padx=(16, 0))
         tk.Label(saisie, text="Recopiez-les depuis votre espace France Travail. "
                               "Ils restent sur ce PC.",
                  font=("", 8), fg=TH.TEXT_MUTED).grid(row=1, column=0, columnspan=5, sticky="w")
@@ -1463,7 +1463,7 @@ class DialogueDroitOption(tk.Toplevel):
         self._tree.configure(yscrollcommand=scroll.set)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self._tree.tag_configure("sorti", foreground="#9E9E9E")
+        self._tree.tag_configure("sorti", foreground=TH.TEXT_MUTED)
         self._tree.tag_configure("prochain", foreground=_accent("orange"))
         self._tree.tag_configure("previsionnel", foreground=_accent("violet"))
 
@@ -1484,7 +1484,7 @@ class DialogueDroitOption(tk.Toplevel):
                             cursor="hand2")
             lien.pack(side=tk.LEFT, padx=6)
             lien.bind("<Button-1>", lambda _e, u=url: self._ouvrir_lien(u))
-        tk.Button(pied, text="Fermer", command=self.destroy, padx=14, pady=4).pack(pady=4)
+        TH.Bouton(pied, "Fermer", self.destroy).pack(pady=4)
 
     @staticmethod
     def _ouvrir_lien(url: str):
@@ -1543,7 +1543,10 @@ class DialogueDroitOption(tk.Toplevel):
         self._bloc_option(fenetre, brute, annexe_cfg)
         self._remplir_liste(fenetre, aujourd_hui)
 
-    VERT, ROUGE, ORANGE, GRIS = "#2E7D32", "#C62828", "#E65100", "#90A4AE"
+    VERT = property(lambda self: TH.SUCCESS)
+    ROUGE = property(lambda self: TH.DANGER)
+    ORANGE = property(lambda self: TH.WARNING)
+    GRIS = property(lambda self: TH.TEXT_MUTED)
 
     def _canvas(self, cadre, largeur: int, hauteur: int) -> tk.Canvas:
         c = tk.Canvas(cadre, width=largeur, height=hauteur, highlightthickness=0,
@@ -1557,10 +1560,10 @@ class DialogueDroitOption(tk.Toplevel):
         c = self._canvas(cadre, larg, h + 16)
         pct = min(1.0, heures / are.SEUIL_HEURES)
         couleur = self.VERT if pct >= 1 else self.ORANGE
-        c.create_rectangle(0, 0, larg, h, fill="#ECEFF1", outline="")
+        c.create_rectangle(0, 0, larg, h, fill=TH.TRACK, outline="")
         c.create_rectangle(0, 0, int(larg * pct), h, fill=couleur, outline="")
         c.create_text(larg / 2, h / 2, font=("", 9, "bold"),
-                      fill="white" if pct >= 0.55 else "#212121",
+                      fill=TH.ON_SEMANTIC if pct >= 0.55 else TH.TEXT_PRIMARY,
                       text=f"{heures:.0f} h / {are.SEUIL_HEURES} h")
         manque = are.SEUIL_HEURES - heures
         c.create_text(0, h + 8, anchor="w", font=("", 8, "bold"),
@@ -1609,7 +1612,7 @@ class DialogueDroitOption(tk.Toplevel):
         r = are.droit_option(fenetre["heures"], aj_rg, jours_rg, aj_inter)
         couleur = self.VERT if r["possible"] else self.ROUGE
         tk.Label(cadre, text=("✓  OPTION POSSIBLE" if r["possible"] else "✗  PAS ENCORE POSSIBLE"),
-                 bg=couleur, fg="white", font=("", 12, "bold"), pady=6).pack(fill=tk.X)
+                 bg=couleur, fg=TH.ON_SEMANTIC, font=("", 12, "bold"), pady=6).pack(fill=tk.X)
         self._regle(cadre, r)
         self._schema(cadre, r)
         if not r["possible"]:
@@ -1625,7 +1628,7 @@ class DialogueDroitOption(tk.Toplevel):
             couleur = self.VERT if ok else self.ROUGE
             c.create_rectangle(x, 4, x + 108, 40, fill=couleur, outline="")
             c.create_text(x + 54, 22, text=("✓ " if ok else "✗ ") + texte,
-                          fill="white", font=("", 9, "bold"))
+                          fill=TH.ON_SEMANTIC, font=("", 9, "bold"))
 
         pastille(0, r["heures_ok"], "507 h")
         c.create_text(126, 22, text="ET", font=("", 9, "bold"), fill=TH.TEXT_PRIMARY)

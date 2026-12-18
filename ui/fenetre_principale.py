@@ -477,13 +477,13 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         self.tab_employeurs = OngletEmployeurs(self._contenu)
 
         nav = self.navigation
-        nav.ajouter(self.tab_analyse, "analyse", "Analyser & classer")
+        nav.ajouter(self.tab_analyse, "analyse", "Classer des PDF")
         nav.ajouter(self.tab_suivi, "droits", "Mes droits")
-        nav.ajouter(self.tab_historique, "historique", "Historique & contrats")
-        nav.ajouter(self.tab_documents, "documents", "Documents")
-        nav.ajouter(self.tab_recap, "bilan", "Bilan par période")
+        nav.ajouter(self.tab_historique, "historique", "Mes contrats")
+        nav.ajouter(self.tab_documents, "documents", "Mes documents")
+        nav.ajouter(self.tab_recap, "bilan", "Bilans")
         nav.ajouter(self.tab_revenus, "revenus", "Revenus")
-        nav.ajouter(self.tab_scan, "scan", "Scan & déplacement")
+        nav.ajouter(self.tab_scan, "scan", "Ranger mes dossiers")
         nav.ajouter(self.tab_employeurs, "employeurs", "Employeurs")
         nav.ajouter_pied("parametres", "Paramètres", self._ouvrir_parametres)
         nav.ajouter_pied("theme", "Thème clair / sombre", self._basculer_theme)
@@ -518,7 +518,7 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
         entete, _sous, actions = TH.entete_page(
-            page, "Analyser & classer",
+            page, "Classer des PDF",
             "Déposez vos PDF : l'IA les lit, vous vérifiez, puis on les range.")
         entete.pack(fill=tk.X)
         TH.Bouton(actions, "Scanner un dossier…",

@@ -29,7 +29,7 @@ Tout se passe sur votre ordinateur. Vos données ne sont jamais partagées.
 
 ## Comment ça marche — les 8 onglets
 
-### 1. Analyser & Classer
+### 1. Classer des PDF
 Le cœur du programme. Déposez un ou plusieurs PDF (ou un dossier entier) : le programme
 lit le texte, identifie le type de document, l'employeur, la période, les heures et le
 salaire brut. Pour les AEM, une seconde analyse cible précisément les libellés officiels
@@ -57,7 +57,7 @@ Votre tableau de bord ARE :
   3 barres. Simulation possible avec les prévisionnels.
   Ce sont des estimations
 
-### 3. Historique & Contrats futurs
+### 3. Mes contrats (historique et contrats futurs)
 Navigation mois par mois dans vos contrats. Double-clic : aperçu du PDF. Clic droit :
 ouvrir, dupliquer vers d'autres dates (calendrier), modifier, supprimer (sélection
 multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à venir, et
@@ -65,12 +65,12 @@ multiple possible). Bouton **+ Contrat Futur** pour saisir un engagement à veni
 (lien ICS, sans OAuth) via une table de correspondance mot-clé du titre → employeur/type
 entièrement personnalisable, avec un nombre d'heures type par employeur (ex. LR GROUP : 7 h) appliqué automatiquement aux contrats importés ; les tags de travail (`[taff]`, `[Flo]`…) tolèrent majuscules et fautes de frappe.
 
-### 4. Documents
+### 4. Mes documents
 Parcourez d'un coup d'œil **tous les documents d'un mois** (AEM, bulletins de paie, CS, CT,
 STC) : navigation année/mois, filtre par type, aperçu PDF intégré à droite (pages, plein
 écran, ouverture dans votre lecteur, accès au dossier du mois).
 
-### 4b. Bilan par période
+### 4b. Bilans (par période)
 Vue d'ensemble par période anniversaire ARE : toutes vos périodes côte à côte (heures,
 salaire, contrats, employeurs, droits ouverts ou non) + tableau détaillé de tous les
 contrats, filtrable par type de document, avec alerte sur les bulletins de paie sans AEM
@@ -82,7 +82,7 @@ Vue transversale toutes périodes ARE confondues : graphique d'évolution du sal
 répartition par employeur et par type de document, revenu mensuel moyen, estimation nette
 (taux d'abattement personnalisable), historique du seuil de rentabilité, export CSV.
 
-### 6. Scan & Déplacement
+### 6. Ranger mes dossiers (scan et déplacement)
 Scanne un dossier plein de PDF en vrac et propose un classement en masse, avec
 prévisualisation et confirmation avant tout déplacement.
 
@@ -124,7 +124,7 @@ Vos fichiers sont classés selon ce modèle :
 
 ## Contrats prévisionnels
 
-Vous pouvez saisir vos engagements futurs (depuis Mes droits ou Historique). Ils apparaissent
+Vous pouvez saisir vos engagements futurs (depuis Mes contrats). Ils apparaissent
 en violet italique partout et alimentent les projections (jauge 507 h, indicateurs ⏳).
 
 Quand l'AEM réelle arrive et est classée, le programme **détecte et supprime

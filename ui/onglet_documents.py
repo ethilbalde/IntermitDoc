@@ -50,7 +50,7 @@ class OngletDocuments(tk.Frame):
         page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
         entete, _sous, actions = TH.entete_page(
-            page, "Documents", "Tous les PDF classés d'un mois, avec aperçu.")
+            page, "Mes documents", "Tous les PDF classés d'un mois, avec aperçu.")
         entete.pack(fill=tk.X)
         TH.Bouton(actions, "Ouvrir le dossier du mois", self._ouvrir_dossier_mois).pack(
             side=tk.RIGHT)
