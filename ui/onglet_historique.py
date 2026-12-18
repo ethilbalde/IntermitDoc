@@ -25,6 +25,8 @@ from agenda import (
     parser_ics,
 )
 
+import theme as TH
+
 from ui import commun
 from ui.commun import (
     _installer_tri,
@@ -55,8 +57,8 @@ class OngletHistorique(tk.Frame):
     MOIS_NOMS  = {m: n for m, n in MOIS_LABELS}
 
     COL = [
-        ("date_debut","Date début",   80),
-        ("date_fin",  "Date fin",     80),
+        ("date_debut","Date début",   100),
+        ("date_fin",  "Date fin",     100),
         ("employeur", "Employeur",   150),
         ("heures",    "Heures",       60),
         ("salaire",   "Salaire",      80),
@@ -75,106 +77,96 @@ class OngletHistorique(tk.Frame):
     # ── Construction UI ─────────────────────────────────────────────────────
 
     def _construire(self):
-        # ── Barre navigation ────────────────────────────────────────────────
-        nav = tk.Frame(self, pady=6, padx=10, relief=tk.RAISED, bd=1)
-        nav.pack(fill=tk.X)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        tk.Button(nav, text="◀", width=3, command=lambda: self._naviguer(-1),
-                  font=("", 11, "bold")).pack(side=tk.LEFT, padx=(0, 4))
+        # ── En-tête : titre + actions ───────────────────────────────────────
+        entete, self._lbl_sous_titre, actions = TH.entete_page(
+            page, "Historique & contrats",
+            "Vos contrats classés et vos contrats futurs, mois par mois.")
+        entete.pack(fill=tk.X)
+        TH.Bouton(actions, "+ Contrat futur", self._creer_previsionnel,
+                  variante="fort").pack(side=tk.RIGHT)
+        TH.Bouton(actions, "Agenda…", self._ouvrir_dialogue_agenda).pack(
+            side=tk.RIGHT, padx=(0, 10))
 
-        tk.Label(nav, text="Année :").pack(side=tk.LEFT)
-        self._cb_annee = ttk.Combobox(nav, textvariable=self._annee_var,
-                                      width=7, state="readonly")
-        self._cb_annee.pack(side=tk.LEFT, padx=(2, 10))
-        self._cb_annee.bind("<<ComboboxSelected>>", lambda e: self._on_annee_change())
-
-        tk.Label(nav, text="Mois :").pack(side=tk.LEFT)
+        # ── Barre de navigation mois ────────────────────────────────────────
+        nav = tk.Frame(page, bg=TH.SURFACE)
+        nav.pack(fill=tk.X, pady=(16, 12))
+        TH.Bouton(nav, "◀", lambda: self._naviguer(-1), largeur=38).pack(side=tk.LEFT)
         self._cb_mois = ttk.Combobox(nav, textvariable=self._mois_var,
                                      width=14, state="readonly")
-        self._cb_mois.pack(side=tk.LEFT, padx=(2, 4))
+        self._cb_mois.pack(side=tk.LEFT, padx=(8, 6))
         self._cb_mois.bind("<<ComboboxSelected>>", lambda e: self._actualiser_liste())
+        self._cb_annee = ttk.Combobox(nav, textvariable=self._annee_var,
+                                      width=7, state="readonly")
+        self._cb_annee.pack(side=tk.LEFT, padx=(0, 8))
+        self._cb_annee.bind("<<ComboboxSelected>>", lambda e: self._on_annee_change())
+        TH.Bouton(nav, "▶", lambda: self._naviguer(+1), largeur=38).pack(side=tk.LEFT)
+        TH.Bouton(nav, "Scanner les doublons du mois",
+                  self._scanner_doublons_mois).pack(side=tk.RIGHT)
+        TH.Bouton(nav, "Actualiser", self._actualiser_liste).pack(side=tk.RIGHT, padx=(0, 10))
 
-        tk.Button(nav, text="▶", width=3, command=lambda: self._naviguer(+1),
-                  font=("", 11, "bold")).pack(side=tk.LEFT, padx=(4, 20))
+        # ── Corps : liste à gauche, fiche à droite ──────────────────────────
+        corps = tk.Frame(page, bg=TH.SURFACE)
+        corps.pack(fill=tk.BOTH, expand=True)
+        corps.grid_columnconfigure(0, weight=3, uniform="corps")
+        corps.grid_columnconfigure(1, weight=2, uniform="corps")
+        corps.grid_rowconfigure(0, weight=1)
 
-        tk.Button(nav, text="🔄 Actualiser", command=self._actualiser_liste,
-                  pady=2).pack(side=tk.LEFT, padx=4)
-
-        tk.Button(nav, text="🔍 Scanner doublons du mois",
-                  command=self._scanner_doublons_mois,
-                  bg="#7B1FA2", fg="white",
-                  pady=2, padx=6).pack(side=tk.LEFT, padx=4)
-
-        tk.Button(nav, text="+ Contrat Futur",
-                  bg="#1565C0", fg="white", font=("", 9, "bold"),
-                  command=self._creer_previsionnel,
-                  pady=2, padx=8).pack(side=tk.RIGHT, padx=6)
-
-        tk.Button(nav, text="📅 Agenda...",
-                  bg="#00838F", fg="white", font=("", 9, "bold"),
-                  command=self._ouvrir_dialogue_agenda,
-                  pady=2, padx=8).pack(side=tk.RIGHT, padx=6)
-
-        # ── Corps principal : liste à gauche, formulaire à droite ──────────
-        paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=6,
-                               sashrelief=tk.RAISED)
-        paned.pack(fill=tk.BOTH, expand=True, padx=4, pady=4)
-
-        # ── Panneau gauche : liste ───────────────────────────────────────────
-        frame_liste = tk.Frame(paned)
-        paned.add(frame_liste, minsize=320)
+        carte_liste = TH.Carte(corps, padding=14)
+        carte_liste.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        frame_liste = carte_liste.inner
+        TH.libelle(frame_liste, "Contrats du mois", "gras").pack(anchor="w", pady=(0, 8))
 
         cols = [c[0] for c in self.COL]
-        self.tree = ttk.Treeview(frame_liste, columns=cols, show="headings",
-                                 selectmode="extended")
+        zone_tree = tk.Frame(frame_liste, bg=TH.CARD)
+        zone_tree.pack(fill=tk.BOTH, expand=True)
+        self.tree = ttk.Treeview(zone_tree, columns=cols, show="headings",
+                                 selectmode="extended", height=16)
         for cid, label, w in self.COL:
             self.tree.heading(cid, text=label)
             self.tree.column(cid, width=w, minwidth=40, anchor="w")
 
-        self.tree.tag_configure("previsionnel", foreground="#888888",
-                                font=("", 9, "italic"))
-        self.tree.tag_configure("classifie",   foreground="#1a5276")
+        self.tree.tag_configure("previsionnel", foreground=TH.PURPLE_MED,
+                                font=(TH.FONT_FAMILY, 10, "italic"))
+        self.tree.tag_configure("classifie", foreground=TH.TEXT_PRIMARY)
 
-        sb_l = tk.Scrollbar(frame_liste, orient=tk.VERTICAL,
-                            command=self.tree.yview)
+        sb_l = ttk.Scrollbar(zone_tree, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb_l.set)
         sb_l.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(fill=tk.BOTH, expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
         self.tree.bind("<Double-Button-1>",  self._on_double_clic)
         self.tree.bind("<Button-3>",         self._on_clic_droit)
+        TH.libelle(frame_liste, "Double-clic pour ouvrir, clic droit pour plus d'actions.",
+                   "petit").pack(anchor="w", pady=(8, 0))
 
         self._tri = _installer_tri(self.tree, [c[0] for c in self.COL
                                                if c[0] != "statut"])
 
-        # Menu contextuel clic droit
         self._menu_ctx = tk.Menu(self, tearoff=0)
         self._menu_ctx.add_command(
-            label="📄  Ouvrir le document",
-            command=self._ouvrir_pdf_fenetre)
+            label="Ouvrir le document", command=self._ouvrir_pdf_fenetre)
         self._menu_ctx.add_command(
-            label="📁  Ouvrir le dossier dans l'Explorateur",
+            label="Ouvrir le dossier dans l'Explorateur",
             command=self._ouvrir_dossier_explorateur)
         self._menu_ctx.add_separator()
         self._menu_ctx.add_command(
-            label="📋  Dupliquer vers d'autres dates...",
-            command=self._dupliquer_contrat)
+            label="Dupliquer vers d'autres dates…", command=self._dupliquer_contrat)
         self._menu_ctx.add_separator()
         self._menu_ctx.add_command(
-            label="💾  Enregistrer les modifications",
-            command=self._sauvegarder)
+            label="Enregistrer les modifications", command=self._sauvegarder)
         self._menu_ctx.add_command(
-            label="🗑  Supprimer le(s) prévisionnel(s) sélectionné(s)",
+            label="Supprimer le(s) prévisionnel(s) sélectionné(s)",
             command=self._supprimer_previsionnel)
 
-        # ── Panneau droit : formulaire seul ──────────────────────────────────
-        frame_detail = tk.Frame(paned)
-        paned.add(frame_detail, minsize=320)
-
-        # Formulaire d'édition
-        frame_form = tk.LabelFrame(frame_detail, text="  Détails du contrat  ",
-                                   padx=8, pady=6)
-        frame_form.pack(fill=tk.BOTH, expand=True, padx=4, pady=4)
+        # ── Fiche du contrat ────────────────────────────────────────────────
+        carte_fiche = TH.Carte(corps, padding=20)
+        carte_fiche.grid(row=0, column=1, sticky="new")
+        frame_form = carte_fiche.inner
+        TH.libelle(frame_form, "Détails du contrat", "section").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
 
         champs = [
             ("type",      "Type",         ["AEM", "BP", "CS", "CT", "STC"]),
@@ -189,51 +181,41 @@ class OngletHistorique(tk.Frame):
         self._vars_form: dict[str, tk.StringVar] = {}
         self._widgets_form: dict[str, tk.Widget] = {}
 
-        for row_idx, (key, label, options) in enumerate(champs):
-            tk.Label(frame_form, text=label + " :", anchor="e",
-                     width=13).grid(row=row_idx, column=0, sticky="e",
-                                    pady=2, padx=(0, 4))
+        for row_idx, (key, label, options) in enumerate(champs, start=1):
+            TH.libelle(frame_form, label, "secondaire", anchor="w").grid(
+                row=row_idx, column=0, sticky="w", pady=4, padx=(0, 12))
             var = tk.StringVar()
             self._vars_form[key] = var
             if options:
                 w = ttk.Combobox(frame_form, textvariable=var,
-                                 values=options, width=18, state="normal")
+                                 values=options, width=22, state="normal")
             else:
-                w = tk.Entry(frame_form, textvariable=var, width=20)
-            w.grid(row=row_idx, column=1, sticky="w", pady=2)
+                w = ttk.Entry(frame_form, textvariable=var, width=24)
+            w.grid(row=row_idx, column=1, sticky="we", pady=4)
             self._widgets_form[key] = w
+        frame_form.grid_columnconfigure(1, weight=1)
 
-        # Champ note (uniquement prévisionnels)
-        tk.Label(frame_form, text="Note :", anchor="e",
-                 width=13).grid(row=len(champs), column=0, sticky="ne",
-                                pady=2, padx=(0, 4))
+        ligne_note = len(champs) + 1
+        TH.libelle(frame_form, "Note", "secondaire", anchor="w").grid(
+            row=ligne_note, column=0, sticky="w", pady=4, padx=(0, 12))
         self._var_note = tk.StringVar()
-        self._txt_note = tk.Entry(frame_form, textvariable=self._var_note,
-                                  width=30)
-        self._txt_note.grid(row=len(champs), column=1, sticky="w", pady=2)
+        self._txt_note = ttk.Entry(frame_form, textvariable=self._var_note, width=24)
+        self._txt_note.grid(row=ligne_note, column=1, sticky="we", pady=4)
 
-        # Boutons bas de formulaire
-        frame_btns = tk.Frame(frame_form)
-        frame_btns.grid(row=len(champs) + 1, column=0, columnspan=2,
-                        pady=(8, 2))
+        frame_btns = tk.Frame(frame_form, bg=TH.CARD)
+        frame_btns.grid(row=ligne_note + 1, column=0, columnspan=2, sticky="w", pady=(14, 2))
+        self._btn_save = TH.Bouton(frame_btns, "Enregistrer", self._sauvegarder,
+                                   variante="fort", state=tk.DISABLED)
+        self._btn_save.pack(side=tk.LEFT, padx=(0, 10))
+        self._btn_delete = TH.Bouton(frame_btns, "Supprimer la prévision",
+                                     self._supprimer_previsionnel, state=tk.DISABLED)
+        self._btn_delete.pack(side=tk.LEFT)
 
-        self._btn_save = tk.Button(frame_btns, text="💾 Enregistrer",
-                                   bg="#1B5E20", fg="white", font=("", 9, "bold"),
-                                   command=self._sauvegarder, state=tk.DISABLED,
-                                   padx=8, pady=4)
-        self._btn_save.pack(side=tk.LEFT, padx=4)
+        self._lbl_status = TH.libelle(frame_form, "", "petit", anchor="w",
+                                      justify=tk.LEFT, wraplength=320)
+        self._lbl_status.grid(row=ligne_note + 2, column=0, columnspan=2, sticky="w",
+                              pady=(8, 0))
 
-        self._btn_delete = tk.Button(frame_btns, text="🗑 Supprimer prévision",
-                                     bg="#B71C1C", fg="white", font=("", 9),
-                                     command=self._supprimer_previsionnel,
-                                     state=tk.DISABLED, padx=6, pady=4)
-        self._btn_delete.pack(side=tk.LEFT, padx=4)
-
-        self._lbl_status = tk.Label(frame_form, text="", fg="#555555",
-                                    font=("", 8))
-        self._lbl_status.grid(row=len(champs) + 2, column=0, columnspan=2)
-
-        # Initialisation
         self.after(200, self._init_navigation)
 
     # ── Navigation ──────────────────────────────────────────────────────────
@@ -599,7 +581,7 @@ class OngletHistorique(tk.Frame):
         self._mois_var.set(f"{m} {self.MOIS_NOMS.get(m, m)}")
         self._actualiser_liste()
         self._lbl_status.config(
-            text=f"✓ {len(dlg.dates_choisies)} contrat(s) créé(s).", fg="green")
+            text=f"✓ {len(dlg.dates_choisies)} contrat(s) créé(s).", fg=TH.SUCCESS)
 
     # ── Sauvegarde ───────────────────────────────────────────────────────────
 
@@ -633,7 +615,7 @@ class OngletHistorique(tk.Frame):
     def _sauvegarder_metadata_pdf(self, contrat: dict, info: dict):
         chemin = contrat.get("chemin", "")
         if not chemin or not Path(chemin).exists():
-            self._lbl_status.config(text="⚠ Fichier introuvable.", fg="red")
+            self._lbl_status.config(text="⚠ Fichier introuvable.", fg=TH.DANGER)
             return
         try:
             chemin_path = Path(chemin)
@@ -654,7 +636,7 @@ class OngletHistorique(tk.Frame):
 
             if chemin_dest != chemin_path and chemin_dest.exists():
                 self._lbl_status.config(
-                    text="⚠ Un fichier avec ce nom existe déjà.", fg="orange")
+                    text="⚠ Un fichier avec ce nom existe déjà.", fg=TH.WARNING)
                 return
 
             chemin_path.write_bytes(pdf_bytes)
@@ -664,11 +646,11 @@ class OngletHistorique(tk.Frame):
                 self._chemin_ouvert = str(chemin_dest)
 
             contrat["info"] = info
-            self._lbl_status.config(text="✓ Métadonnées mises à jour.", fg="green")
+            self._lbl_status.config(text="✓ Métadonnées mises à jour.", fg=TH.SUCCESS)
             logger.info(f"[Historique] metadata updated: {chemin_dest}")
             self._actualiser_liste()
         except Exception as e:
-            self._lbl_status.config(text=f"Erreur : {e}", fg="red")
+            self._lbl_status.config(text=f"Erreur : {e}", fg=TH.DANGER)
             logger.error(f"[Historique] save error: {e}")
 
     def _sauvegarder_previsionnel(self, contrat: dict, info: dict):
@@ -678,7 +660,7 @@ class OngletHistorique(tk.Frame):
         _supprimer_previsionnel_hist(prev_id)
         _ajouter_previsionnel_hist(info)
         contrat["info"] = info
-        self._lbl_status.config(text="✓ Prévisionnel mis à jour.", fg="green")
+        self._lbl_status.config(text="✓ Prévisionnel mis à jour.", fg=TH.SUCCESS)
         self._actualiser_liste()
 
     def _supprimer_previsionnel(self):
@@ -813,7 +795,7 @@ class _DialogueDupliquerContrat(tk.Toplevel):
             # ── Fallback : saisie manuelle si tkcalendar absent ──────────────
             tk.Label(self,
                      text="tkcalendar non disponible — saisissez les dates (YYYY-MM-DD)",
-                     fg="orange").pack(padx=10, pady=4)
+                     fg=TH.WARNING).pack(padx=10, pady=4)
             self._txt_dates = scrolledtext.ScrolledText(self, height=6, width=30)
             self._txt_dates.pack(padx=10, pady=4)
 
