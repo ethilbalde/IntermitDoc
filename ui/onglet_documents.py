@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageTk
 
+import theme as TH
 from config import MOIS_DOSSIERS
 
 from ui.commun import _installer_tri, FenetreApercu, _parser_nom_doc
@@ -22,9 +23,9 @@ class OngletDocuments(tk.Frame):
 
     COL = [
         ("type",      "Type",      55),
-        ("date",      "Date",      130),
-        ("employeur", "Employeur", 170),
-        ("fichier",   "Fichier",   300),
+        ("date",      "Date",      175),
+        ("employeur", "Employeur", 120),
+        ("fichier",   "Fichier",   260),
     ]
 
     def __init__(self, parent, cfg_getter):
@@ -45,81 +46,84 @@ class OngletDocuments(tk.Frame):
     # ── Construction UI ─────────────────────────────────────────────────────
 
     def _construire(self):
-        nav = tk.Frame(self, pady=6, padx=10, relief=tk.RAISED, bd=1)
-        nav.pack(fill=tk.X)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        tk.Button(nav, text="◀", width=3, command=lambda: self._naviguer(-1),
-                  font=("", 11, "bold")).pack(side=tk.LEFT, padx=(0, 4))
-        tk.Label(nav, text="Année :").pack(side=tk.LEFT)
-        self._cb_annee = ttk.Combobox(nav, textvariable=self._annee_var,
-                                      width=7, state="readonly")
-        self._cb_annee.pack(side=tk.LEFT, padx=(2, 10))
-        self._cb_annee.bind("<<ComboboxSelected>>", lambda e: self._actualiser())
+        entete, _sous, actions = TH.entete_page(
+            page, "Documents", "Tous les PDF classés d'un mois, avec aperçu.")
+        entete.pack(fill=tk.X)
+        TH.Bouton(actions, "Ouvrir le dossier du mois", self._ouvrir_dossier_mois).pack(
+            side=tk.RIGHT)
 
-        tk.Label(nav, text="Mois :").pack(side=tk.LEFT)
+        nav = tk.Frame(page, bg=TH.SURFACE)
+        nav.pack(fill=tk.X, pady=(16, 12))
+        TH.Bouton(nav, "◀", lambda: self._naviguer(-1), largeur=38).pack(side=tk.LEFT)
         self._cb_mois = ttk.Combobox(
             nav, textvariable=self._mois_var, width=14, state="readonly",
             values=[f"{m} {n}" for m, n in OngletHistorique.MOIS_LABELS])
-        self._cb_mois.pack(side=tk.LEFT, padx=(2, 4))
+        self._cb_mois.pack(side=tk.LEFT, padx=(8, 6))
         self._cb_mois.bind("<<ComboboxSelected>>", lambda e: self._actualiser())
+        self._cb_annee = ttk.Combobox(nav, textvariable=self._annee_var,
+                                      width=7, state="readonly")
+        self._cb_annee.pack(side=tk.LEFT, padx=(0, 8))
+        self._cb_annee.bind("<<ComboboxSelected>>", lambda e: self._actualiser())
+        TH.Bouton(nav, "▶", lambda: self._naviguer(+1), largeur=38).pack(side=tk.LEFT)
 
-        tk.Button(nav, text="▶", width=3, command=lambda: self._naviguer(+1),
-                  font=("", 11, "bold")).pack(side=tk.LEFT, padx=(4, 16))
-
-        tk.Label(nav, text="Type :").pack(side=tk.LEFT)
+        TH.libelle(nav, "Type", "secondaire").pack(side=tk.LEFT, padx=(20, 6))
         cb_type = ttk.Combobox(nav, textvariable=self._type_var, width=8,
                                state="readonly",
                                values=["Tous", "AEM", "BP", "CS", "CT", "STC", "INCONNU"])
-        cb_type.pack(side=tk.LEFT, padx=(2, 10))
+        cb_type.pack(side=tk.LEFT)
         cb_type.bind("<<ComboboxSelected>>", lambda e: self._actualiser())
+        TH.Bouton(nav, "Actualiser", self._actualiser).pack(side=tk.RIGHT)
 
-        tk.Button(nav, text="🔄 Actualiser", command=self._actualiser,
-                  pady=2).pack(side=tk.LEFT, padx=4)
-        tk.Button(nav, text="📁 Ouvrir le dossier du mois",
-                  command=self._ouvrir_dossier_mois, pady=2).pack(side=tk.RIGHT, padx=4)
+        corps = tk.Frame(page, bg=TH.SURFACE)
+        corps.pack(fill=tk.BOTH, expand=True)
+        corps.grid_columnconfigure(0, weight=3, uniform="corps")
+        corps.grid_columnconfigure(1, weight=2, uniform="corps")
+        corps.grid_rowconfigure(0, weight=1)
 
-        paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=6,
-                               sashrelief=tk.RAISED)
-        paned.pack(fill=tk.BOTH, expand=True, padx=4, pady=4)
-
-        frame_liste = tk.Frame(paned)
-        paned.add(frame_liste, minsize=360)
+        carte_liste = TH.Carte(corps, padding=14)
+        carte_liste.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
+        frame_liste = carte_liste.inner
+        TH.libelle(frame_liste, "Documents du mois", "gras").pack(anchor="w", pady=(0, 8))
+        zone_tree = tk.Frame(frame_liste, bg=TH.CARD)
+        zone_tree.pack(fill=tk.BOTH, expand=True)
         cols = [c[0] for c in self.COL]
-        self.tree = ttk.Treeview(frame_liste, columns=cols, show="headings",
-                                 selectmode="browse")
+        self.tree = ttk.Treeview(zone_tree, columns=cols, show="headings",
+                                 selectmode="browse", height=16)
         for cid, label, w in self.COL:
             self.tree.heading(cid, text=label)
             self.tree.column(cid, width=w, minwidth=40, anchor="w")
-        sb = tk.Scrollbar(frame_liste, orient=tk.VERTICAL, command=self.tree.yview)
+        sb = ttk.Scrollbar(zone_tree, orient=tk.VERTICAL, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
         sb.pack(side=tk.RIGHT, fill=tk.Y)
         self.tree.pack(fill=tk.BOTH, expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._on_select())
         self.tree.bind("<Double-Button-1>", lambda e: self._ouvrir_apercu_plein())
         self._tri = _installer_tri(self.tree, cols)
+        self._lbl_pied = TH.libelle(frame_liste, "", "petit", anchor="w")
+        self._lbl_pied.pack(anchor="w", pady=(8, 0))
 
-        frame_prev = tk.Frame(paned)
-        paned.add(frame_prev, minsize=360)
-
-        barre = tk.Frame(frame_prev)
-        barre.pack(fill=tk.X, pady=(2, 2))
-        tk.Button(barre, text="◀", width=3,
-                  command=lambda: self._changer_page(-1)).pack(side=tk.LEFT, padx=2)
-        self._lbl_page = tk.Label(barre, text="", width=12)
+        carte_prev = TH.Carte(corps, padding=14)
+        carte_prev.grid(row=0, column=1, sticky="nsew")
+        frame_prev = carte_prev.inner
+        barre = tk.Frame(frame_prev, bg=TH.CARD)
+        barre.pack(fill=tk.X, pady=(0, 8))
+        TH.Bouton(barre, "◀", lambda: self._changer_page(-1), largeur=38,
+                  hauteur=30).pack(side=tk.LEFT)
+        self._lbl_page = TH.libelle(barre, "", "secondaire", width=12)
         self._lbl_page.pack(side=tk.LEFT)
-        tk.Button(barre, text="▶", width=3,
-                  command=lambda: self._changer_page(+1)).pack(side=tk.LEFT, padx=2)
-        tk.Button(barre, text="📄 Ouvrir", command=self._ouvrir_externe,
-                  pady=1).pack(side=tk.RIGHT, padx=2)
-        tk.Button(barre, text="🔍 Plein écran", command=self._ouvrir_apercu_plein,
-                  pady=1).pack(side=tk.RIGHT, padx=2)
+        TH.Bouton(barre, "▶", lambda: self._changer_page(+1), largeur=38,
+                  hauteur=30).pack(side=tk.LEFT)
+        TH.Bouton(barre, "Ouvrir", self._ouvrir_externe, hauteur=30).pack(side=tk.RIGHT)
+        TH.Bouton(barre, "Plein écran", self._ouvrir_apercu_plein, hauteur=30).pack(
+            side=tk.RIGHT, padx=(0, 8))
 
-        self._canvas = tk.Canvas(frame_prev, bg="#555555", highlightthickness=0)
+        self._canvas = tk.Canvas(frame_prev, bg=TH.SURFACE_SUBTLE, highlightthickness=0,
+                                 height=420)
         self._canvas.pack(fill=tk.BOTH, expand=True)
         self._canvas.bind("<Configure>", lambda e: self._afficher_page())
-
-        self._lbl_pied = tk.Label(self, text="", font=("", 8), fg="#555")
-        self._lbl_pied.pack(pady=2)
 
     # ── Navigation ──────────────────────────────────────────────────────────
 
@@ -261,7 +265,7 @@ class OngletDocuments(tk.Frame):
                 img = Image.open(io.BytesIO(pix.tobytes("png")))
         except Exception as e:
             self._canvas.create_text(10, 10, anchor="nw",
-                                     text=f"Erreur aperçu : {e}", fill="white")
+                                     text=f"Erreur aperçu : {e}", fill=TH.TEXT_PRIMARY)
             return
         self._photo = ImageTk.PhotoImage(img)
         self._canvas.create_image(5, 5, anchor="nw", image=self._photo)
