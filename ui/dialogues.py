@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 
+import theme as TH
 from version import __version__
 import updater
 from config import IA_PROVIDERS, charger_config, sauvegarder_config
@@ -259,7 +260,7 @@ class DialogueParametres(tk.Toplevel):
             frame_cloud = tk.Frame(self)
             frame_cloud.grid(row=2, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 4))
             tk.Label(frame_cloud, text="☁ Synchro cloud détectée :",
-                     font=("", 8, "bold"), fg="#1565C0").pack(side=tk.LEFT)
+                     font=("", 8, "bold"), fg=TH.PRIMARY_DARK).pack(side=tk.LEFT)
             for nom, chemin in dossiers_cloud:
                 tk.Button(frame_cloud, text=f"Utiliser {nom}",
                           font=("", 8),
@@ -290,7 +291,7 @@ class DialogueParametres(tk.Toplevel):
         frame_ann.grid(row=5, column=1, sticky="w", **pad)
         tk.Entry(frame_ann, textvariable=self.var_date_ann, width=8).pack(side=tk.LEFT)
         tk.Label(frame_ann, text="format JJ/MM  (ex: 15/09)", font=("", 8),
-                 fg="#666").pack(side=tk.LEFT, padx=6)
+                 fg=TH.TEXT_MUTED).pack(side=tk.LEFT, padx=6)
 
         tk.Label(self, text="Abattement net (onglet Revenus) :").grid(
             row=6, column=0, sticky="w", **pad)
@@ -299,7 +300,7 @@ class DialogueParametres(tk.Toplevel):
         frame_taux = tk.Frame(self)
         frame_taux.grid(row=6, column=1, sticky="w", **pad)
         tk.Entry(frame_taux, textvariable=self.var_taux_net, width=6).pack(side=tk.LEFT)
-        tk.Label(frame_taux, text="%", font=("", 8), fg="#666").pack(side=tk.LEFT, padx=4)
+        tk.Label(frame_taux, text="%", font=("", 8), fg=TH.TEXT_MUTED).pack(side=tk.LEFT, padx=4)
 
         tk.Label(self, text="Taux de CSG sur l'allocation :").grid(
             row=7, column=0, sticky="w", **pad)
@@ -311,16 +312,15 @@ class DialogueParametres(tk.Toplevel):
             tk.Radiobutton(frame_csg, text=label, variable=self.var_taux_csg,
                            value=val).pack(side=tk.LEFT, padx=4)
         tk.Label(self, text="Indiqué sur votre lettre d'ouverture de droits France Travail",
-                 font=("", 8), fg="#666").grid(row=8, column=1, sticky="w", padx=8)
+                 font=("", 8), fg=TH.TEXT_MUTED).grid(row=8, column=1, sticky="w", padx=8)
 
         frame_btn = tk.Frame(self)
         frame_btn.grid(row=9, column=0, columnspan=2, pady=8)
-        tk.Button(frame_btn, text="🤖 Boost IA...", bg="#5E35B1", fg="white",
-                  command=self._ouvrir_boost_ia).pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="📅 Agenda...", bg="#00838F", fg="white",
-                  command=self._ouvrir_dialogue_agenda).pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="Enregistrer", command=self._sauvegarder).pack(side=tk.LEFT, padx=4)
-        tk.Button(frame_btn, text="Annuler",     command=self.destroy).pack(side=tk.LEFT, padx=4)
+        TH.Bouton(frame_btn, "Boost IA…", self._ouvrir_boost_ia).pack(side=tk.LEFT, padx=4)
+        TH.Bouton(frame_btn, "Agenda…", self._ouvrir_dialogue_agenda).pack(side=tk.LEFT, padx=4)
+        TH.Bouton(frame_btn, "Annuler", self.destroy).pack(side=tk.LEFT, padx=4)
+        TH.Bouton(frame_btn, "Enregistrer", self._sauvegarder,
+                  variante="principal").pack(side=tk.LEFT, padx=4)
 
     def _ouvrir_dialogue_agenda(self):
         dlg = _DialogueAgenda(self)
