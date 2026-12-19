@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+import theme as TH
 from config import sauvegarder_config
 
 from ui.commun import (
@@ -73,6 +74,7 @@ class OngletRevenus(tk.Frame):
 
     def __init__(self, parent, cfg_getter):
         super().__init__(parent)
+        self.configure(bg=TH.SURFACE)
         self._cfg_getter = cfg_getter
         self._docs: list = []
         self._periodes: list = []
@@ -83,33 +85,43 @@ class OngletRevenus(tk.Frame):
     # ── Construction UI ─────────────────────────────────────────────────────
 
     def _construire(self):
-        bar = tk.Frame(self, pady=6, padx=10)
-        bar.pack(fill=tk.X)
-        tk.Label(bar, text="💰 Revenus — vue par période ARE", font=("", 11, "bold"),
-                 fg="#1A237E").pack(side=tk.LEFT)
-        tk.Button(bar, text="↻ Actualiser", command=self.actualiser,
-                  bg="#1976D2", fg="white", padx=10, pady=3).pack(side=tk.RIGHT, padx=4)
-        tk.Button(bar, text="📤 Exporter CSV", command=self._exporter_csv,
-                  bg="#2E7D32", fg="white", padx=10, pady=3).pack(side=tk.RIGHT, padx=4)
+        page = tk.Frame(self, bg=TH.SURFACE)
+        page.pack(fill=tk.BOTH, expand=True, padx=32, pady=(22, 16))
 
-        bar2 = tk.Frame(self, padx=10)
+        entete, _sous, actions = TH.entete_page(
+            page, "Revenus",
+            "Vue par période ARE, avec la simulation facture auto-entrepreneur.")
+        entete.pack(fill=tk.X)
+        TH.bouton(actions, "Actualiser", self.actualiser, principal=True).pack(
+            side=tk.RIGHT, padx=(8, 0))
+        TH.bouton(actions, "Exporter CSV", self._exporter_csv).pack(side=tk.RIGHT)
+
+        reglages = TH.Carte(page, padding=12)
+        reglages.pack(fill=tk.X, pady=(14, 10))
+        cadre = reglages.inner
+
+        bar2 = tk.Frame(cadre, bg=TH.CARD)
         bar2.pack(fill=tk.X)
-        tk.Label(bar2, text="Taux d'abattement estimé (brut → net) :").pack(side=tk.LEFT)
+        TH.libelle(bar2, "Taux d'abattement estimé (brut → net)", "secondaire").pack(
+            side=tk.LEFT)
         self.var_taux = tk.StringVar(value=str(self._cfg_getter().get("taux_abattement_net", 23.0)))
-        tk.Entry(bar2, textvariable=self.var_taux, width=6).pack(side=tk.LEFT, padx=(4, 4))
-        tk.Label(bar2, text="%").pack(side=tk.LEFT)
-        tk.Button(bar2, text="Appliquer", command=self._appliquer_taux,
-                  padx=6, pady=1).pack(side=tk.LEFT, padx=8)
+        tk.Entry(bar2, textvariable=self.var_taux, width=6).pack(
+            side=tk.LEFT, padx=(8, 4), ipady=2)
+        TH.libelle(bar2, "%", "secondaire").pack(side=tk.LEFT)
+        TH.bouton(bar2, "Appliquer", self._appliquer_taux, hauteur=28).pack(
+            side=tk.LEFT, padx=10)
 
-        bar3 = tk.Frame(self, padx=10)
-        bar3.pack(fill=tk.X, pady=(2, 0))
-        tk.Label(bar3, text="Simulation facture — remise à l'employeur :").pack(side=tk.LEFT)
+        bar3 = tk.Frame(cadre, bg=TH.CARD)
+        bar3.pack(fill=tk.X, pady=(8, 0))
+        TH.libelle(bar3, "Simulation facture — remise à l'employeur", "secondaire").pack(
+            side=tk.LEFT)
         self.var_remise = tk.StringVar(
             value=str(self._cfg_getter().get("remise_facture_ae", 10.0)))
-        tk.Entry(bar3, textvariable=self.var_remise, width=6).pack(side=tk.LEFT, padx=(4, 4))
-        tk.Label(bar3, text="%").pack(side=tk.LEFT)
+        tk.Entry(bar3, textvariable=self.var_remise, width=6).pack(
+            side=tk.LEFT, padx=(8, 4), ipady=2)
+        TH.libelle(bar3, "%", "secondaire").pack(side=tk.LEFT)
 
-        tk.Label(bar3, text="   Type d'entreprise :").pack(side=tk.LEFT, padx=(12, 0))
+        TH.libelle(bar3, "Type d'entreprise", "secondaire").pack(side=tk.LEFT, padx=(20, 0))
         self.var_type_ae = tk.StringVar()
         type_actuel = self._cfg_getter().get("type_entreprise_ae", "services")
         self._combo_type_ae = ttk.Combobox(
@@ -117,62 +129,60 @@ class OngletRevenus(tk.Frame):
             values=[label for label, _ in TYPES_ENTREPRISE_AE.values()])
         self._combo_type_ae.set(TYPES_ENTREPRISE_AE.get(
             type_actuel, TYPES_ENTREPRISE_AE["services"])[0])
-        self._combo_type_ae.pack(side=tk.LEFT, padx=(4, 8))
+        self._combo_type_ae.pack(side=tk.LEFT, padx=(8, 10))
+        TH.bouton(bar3, "Appliquer", self._appliquer_taux, hauteur=28).pack(side=tk.LEFT)
 
-        tk.Button(bar3, text="Appliquer", command=self._appliquer_taux,
-                  padx=6, pady=1).pack(side=tk.LEFT)
-
-        # ── Graphique pluriannuel ────────────────────────────────────────────
-        self._canvas_graph = tk.Canvas(self, height=170, bg="white",
+        carte_graph = TH.Carte(page, padding=10)
+        carte_graph.pack(fill=tk.X, pady=(0, 10))
+        self._canvas_graph = tk.Canvas(carte_graph.inner, height=220, bg=TH.CARD,
                                        highlightthickness=0)
-        self._canvas_graph.pack(fill=tk.X, padx=10, pady=(8, 4))
+        self._canvas_graph.pack(fill=tk.X)
         self._canvas_graph.bind("<Configure>", lambda e: self._dessiner_graphique())
 
-        # ── Corps : tableau années à gauche, détail à droite ─────────────────
-        paned = tk.PanedWindow(self, orient=tk.HORIZONTAL, sashwidth=6,
-                               sashrelief=tk.RAISED)
-        paned.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
+        corps = tk.Frame(page, bg=TH.SURFACE)
+        corps.pack(fill=tk.BOTH, expand=True)
+        corps.columnconfigure(0, weight=3, uniform="rev")
+        corps.columnconfigure(1, weight=2, uniform="rev")
+        corps.rowconfigure(0, weight=1)
 
-        frame_tableau = tk.Frame(paned)
-        paned.add(frame_tableau, minsize=380)
-
+        carte_tableau = TH.Carte(corps, padding=12)
+        carte_tableau.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
         cols = [c[0] for c in self.COL]
-        self.tree = ttk.Treeview(frame_tableau, columns=cols, show="headings",
+        self.tree = ttk.Treeview(carte_tableau.inner, columns=cols, show="headings",
                                  selectmode="browse", height=10)
         for cid, label, w in self.COL:
             self.tree.heading(cid, text=label)
             self.tree.column(cid, width=w, minwidth=40, anchor="w")
-        self.tree.tag_configure("depasse", background="#FFEBEE")
+        self.tree.tag_configure("depasse", background=TH.ROW_ERR, foreground=TH.TEXT_PRIMARY)
         self.tree.pack(fill=tk.BOTH, expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._on_select_periode())
         self._tri = _installer_tri(self.tree, cols)
 
-        frame_detail = tk.Frame(paned, padx=8)
-        paned.add(frame_detail, minsize=320)
+        carte_detail = TH.Carte(corps, padding=14)
+        carte_detail.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
+        frame_detail = carte_detail.inner
 
-        self._lbl_titre_detail = tk.Label(frame_detail, text="Détail — toutes périodes",
-                                          font=("", 10, "bold"), fg="#1A237E")
-        self._lbl_titre_detail.pack(anchor="w", pady=(4, 6))
+        self._lbl_titre_detail = TH.libelle(frame_detail, "Détail — toutes périodes", "gras")
+        self._lbl_titre_detail.pack(anchor="w", pady=(0, 6))
 
-        self._lbl_mensuel = tk.Label(frame_detail, text="", font=("", 9), fg="#333")
+        self._lbl_mensuel = TH.libelle(frame_detail, "", "corps")
         self._lbl_mensuel.pack(anchor="w")
-        self._lbl_net = tk.Label(frame_detail, text="", font=("", 9), fg="#333")
+        self._lbl_net = TH.libelle(frame_detail, "", "corps")
         self._lbl_net.pack(anchor="w")
-        self._lbl_seuil = tk.Label(frame_detail, text="", font=("", 9, "bold"))
+        self._lbl_seuil = TH.libelle(frame_detail, "", "gras", justify=tk.LEFT, wraplength=300)
         self._lbl_seuil.pack(anchor="w")
-        self._lbl_facture = tk.Label(frame_detail, text="", font=("", 8), fg="#555",
-                                     justify=tk.LEFT, wraplength=300)
+        self._lbl_facture = TH.libelle(frame_detail, "", "petit", justify=tk.LEFT,
+                                       wraplength=300)
         self._lbl_facture.pack(anchor="w", pady=(2, 8))
 
-        tk.Label(frame_detail, text="Répartition par employeur",
-                 font=("", 9, "bold"), fg="#555").pack(anchor="w")
-        self._canvas_emp = tk.Canvas(frame_detail, height=140, bg="white",
+        TH.libelle(frame_detail, "Répartition par employeur", "secondaire").pack(anchor="w")
+        self._canvas_emp = tk.Canvas(frame_detail, height=140, bg=TH.CARD,
                                      highlightthickness=0)
         self._canvas_emp.pack(fill=tk.X, pady=(2, 10))
 
-        tk.Label(frame_detail, text="Répartition par type de document",
-                 font=("", 9, "bold"), fg="#555").pack(anchor="w")
-        self._canvas_type = tk.Canvas(frame_detail, height=60, bg="white",
+        TH.libelle(frame_detail, "Répartition par type de document", "secondaire").pack(
+            anchor="w")
+        self._canvas_type = tk.Canvas(frame_detail, height=60, bg=TH.CARD,
                                       highlightthickness=0)
         self._canvas_type.pack(fill=tk.X, pady=(2, 4))
 
@@ -244,68 +254,75 @@ class OngletRevenus(tk.Frame):
         c = self._canvas_graph
         c.delete("all")
         W = c.winfo_width() or 800
-        H = 170
+        H = int(c.cget("height"))
 
-        # Ordre chronologique (self._periodes est renvoyé du plus récent au plus ancien)
+        # self._periodes is newest first; the chart reads oldest to newest
         labels = [lbl for lbl, _, _ in reversed(self._periodes) if lbl in self._stats_par_periode]
         if not labels:
             c.create_text(W // 2, H // 2, text="Aucune donnée — cliquez Actualiser",
-                          fill="#999", font=("", 9))
+                          fill=TH.TEXT_MUTED, font=(TH.FONT_FAMILY, 9))
             return
 
-        marge_g, marge_d, marge_h, marge_b = 50, 20, 16, 44
-        largeur_utile = max(1, W - marge_g - marge_d)
+        # Top employers over all periods keep their own colour, the rest is grouped
+        cumul = defaultdict_sum([self._stats_par_periode[lbl]["employeurs"] for lbl in labels])
+        palette = [TH.PRIMARY, TH.PURPLE, TH.SUCCESS, TH.WARNING_MED]
+        principaux = [e for e, _ in sorted(cumul.items(), key=lambda kv: -kv[1])[:len(palette)]]
+        couleurs = dict(zip(principaux, palette))
+        couleur_autres = TH.TEXT_MUTED
+
+        largeur_legende = 170
+        marge_g, marge_h, marge_b = 50, 16, 30
+        largeur_utile = max(1, W - marge_g - largeur_legende)
         hauteur_utile = H - marge_h - marge_b
-        n = len(labels)
-        larg_barre = min(60, largeur_utile / n * 0.5)
-        pas = largeur_utile / n
+        pas = largeur_utile / len(labels)
+        larg_barre = min(70, pas * 0.5)
+        y_base = marge_h + hauteur_utile
 
-        max_val = max((self._stats_par_periode[lbl]["brut_total"] for lbl in labels), default=0)
-        max_val = max(max_val, SEUIL_SALAIRE_RENTABLE, 1)
+        max_val = max(max(self._stats_par_periode[lbl]["brut_total"] for lbl in labels),
+                      SEUIL_SALAIRE_RENTABLE) * 1.12
+        for graduation in range(0, int(max_val) + 1, 6000):
+            y = y_base - hauteur_utile * graduation / max_val
+            c.create_line(marge_g, y, marge_g + largeur_utile, y, fill=TH.BORDER)
+            c.create_text(marge_g - 6, y, text=f"{graduation // 1000} k€", anchor="e",
+                          font=(TH.FONT_FAMILY, 7), fill=TH.TEXT_MUTED)
 
-        # Ligne seuil 14 400€
-        y_seuil = marge_h + hauteur_utile * (1 - SEUIL_SALAIRE_RENTABLE / max_val)
-        c.create_line(marge_g, y_seuil, W - marge_d, y_seuil,
-                      fill="#D32F2F", dash=(4, 2))
-        c.create_text(W - marge_d, y_seuil - 8, text="14 400€", anchor="e",
-                      font=("", 7), fill="#D32F2F")
+        y_seuil = y_base - hauteur_utile * SEUIL_SALAIRE_RENTABLE / max_val
+        c.create_line(marge_g, y_seuil, marge_g + largeur_utile, y_seuil,
+                      fill=TH.DANGER, dash=(4, 2))
+        c.create_text(marge_g + largeur_utile + 6, y_seuil, text="seuil 14 400 €", anchor="w",
+                      font=(TH.FONT_FAMILY, 7), fill=TH.DANGER)
 
-        val_precedente = None
         for i, lbl in enumerate(labels):
             s = self._stats_par_periode[lbl]
-            x_centre = marge_g + pas * i + pas / 2
-            total = s["brut_total"]
-            reel = s["brut_reel"]
-
-            h_total = hauteur_utile * min(1.0, total / max_val)
-            h_reel = hauteur_utile * min(1.0, reel / max_val)
-            y_base = marge_h + hauteur_utile
-
-            couleur_total = "#CE93D8" if total <= SEUIL_SALAIRE_RENTABLE else "#F8BBD0"
-            couleur_reel = "#4A148C" if total <= SEUIL_SALAIRE_RENTABLE else "#B71C1C"
-
-            c.create_rectangle(x_centre - larg_barre/2, y_base - h_total,
-                               x_centre + larg_barre/2, y_base, fill=couleur_total, outline="")
-            c.create_rectangle(x_centre - larg_barre/2, y_base - h_reel,
-                               x_centre + larg_barre/2, y_base, fill=couleur_reel, outline="")
-
-            c.create_text(x_centre, y_base - h_total - 10,
-                          text=f"{total:.0f}€", font=("", 8, "bold"), fill="#333")
-
-            if val_precedente and val_precedente > 0:
-                evo = (total - val_precedente) / val_precedente * 100
-                signe = "+" if evo >= 0 else ""
-                c.create_text(x_centre, y_base - h_total - 22,
-                              text=f"{signe}{evo:.0f}%",
-                              font=("", 7), fill="#2E7D32" if evo >= 0 else "#C62828")
-            val_precedente = total
-
-            annee_courte = lbl.split("→")[1].strip()[6:10] if "→" in lbl else lbl
-            c.create_text(x_centre, y_base + 14, text=annee_courte,
-                          font=("", 9, "bold"), fill="#333")
+            x = marge_g + pas * i + pas / 2
+            segments = [(e, s["employeurs"].get(e, 0.0)) for e in principaux]
+            reste = s["brut_total"] - sum(v for _, v in segments)
+            segments.append(("Autres", reste))
+            y = y_base
+            for emp, val in segments:
+                if val <= 0:
+                    continue
+                h = hauteur_utile * val / max_val
+                c.create_rectangle(x - larg_barre / 2, y - h, x + larg_barre / 2, y,
+                                   fill=couleurs.get(emp, couleur_autres), outline=TH.CARD)
+                y -= h
+            c.create_text(x, y - 9, text=f"{s['brut_total']:.0f} €",
+                          font=(TH.FONT_FAMILY, 8, "bold"), fill=TH.TEXT_PRIMARY)
+            annee = lbl.split("→")[1].strip()[6:10] if "→" in lbl else lbl
             if "(en cours)" in lbl:
-                c.create_text(x_centre, y_base + 28, text="◀ en cours",
-                              font=("", 7, "italic"), fill="#E65100")
+                annee += " (en cours)"
+            c.create_text(x, y_base + 14, text=annee,
+                          font=(TH.FONT_FAMILY, 9, "bold"), fill=TH.TEXT_PRIMARY)
+
+        x_leg = marge_g + largeur_utile + 8
+        y_leg = marge_h + 30
+        entrees = [(e, couleurs[e]) for e in principaux] + [("Autres", couleur_autres)]
+        for emp, couleur in entrees:
+            c.create_rectangle(x_leg, y_leg, x_leg + 10, y_leg + 10, fill=couleur, outline="")
+            nom = emp if len(emp) <= 18 else emp[:17] + "…"
+            c.create_text(x_leg + 16, y_leg + 5, text=nom, anchor="w",
+                          font=(TH.FONT_FAMILY, 8), fill=TH.TEXT_SECONDARY)
+            y_leg += 20
 
     # ── Tableau périodes ─────────────────────────────────────────────────────
 
@@ -411,7 +428,7 @@ class OngletRevenus(tk.Frame):
             self._lbl_seuil.config(
                 text="ℹ Le seuil de 14 400€ s'apprécie période par période — "
                      "sélectionnez une ligne du tableau pour voir son statut.",
-                fg="#555")
+                fg=TH.TEXT_SECONDARY)
             self._lbl_facture.config(text="")
         else:
             depasse = s["brut_total"] > SEUIL_SALAIRE_RENTABLE
@@ -420,7 +437,7 @@ class OngletRevenus(tk.Frame):
                 self._lbl_seuil.config(
                     text=f"⚠ Dépasse le seuil de 14 400€ (+{surplus:.0f} €) "
                          "— plus rentable de déclarer en intermittent",
-                    fg="#C62828")
+                    fg=TH.DANGER)
                 remise = self._remise_actuelle()
                 cle_type_ae, taux_cotisations = self._type_ae_actuel()
                 label_type_ae = TYPES_ENTREPRISE_AE[cle_type_ae][0]
@@ -438,7 +455,7 @@ class OngletRevenus(tk.Frame):
             else:
                 self._lbl_seuil.config(
                     text=f"✓ Sous le seuil de 14 400€ ({SEUIL_SALAIRE_RENTABLE - s['brut_total']:.0f} € de marge)",
-                    fg="#2E7D32")
+                    fg=TH.SUCCESS)
                 self._lbl_facture.config(text="")
 
         self._dessiner_repartition_employeur(s["employeurs"])
@@ -450,19 +467,19 @@ class OngletRevenus(tk.Frame):
         c.update_idletasks()
         W = c.winfo_width() or 280
         if not employeurs:
-            c.create_text(W // 2, 20, text="Aucun employeur", fill="#999", font=("", 8))
+            c.create_text(W // 2, 20, text="Aucun employeur", fill=TH.TEXT_MUTED, font=(TH.FONT_FAMILY, 8))
             return
         total = sum(employeurs.values()) or 1
         classement = sorted(employeurs.items(), key=lambda kv: kv[1], reverse=True)[:6]
         y = 6
         for emp, montant in classement:
             pct = montant / total
-            c.create_text(4, y, text=f"{emp[:22]}", anchor="nw", font=("", 8), fill="#333")
+            c.create_text(4, y, text=f"{emp[:22]}", anchor="nw", font=(TH.FONT_FAMILY, 8), fill=TH.TEXT_PRIMARY)
             c.create_text(W - 4, y, text=f"{montant:.0f} € ({pct*100:.0f}%)",
-                          anchor="ne", font=("", 8, "bold"), fill="#4A148C")
+                          anchor="ne", font=(TH.FONT_FAMILY, 8, "bold"), fill=TH.PURPLE)
             y += 12
             largeur = max(2, int((W - 8) * pct))
-            c.create_rectangle(4, y, 4 + largeur, y + 8, fill="#7B1FA2", outline="")
+            c.create_rectangle(4, y, 4 + largeur, y + 8, fill=TH.PURPLE_MED, outline="")
             y += 16
 
     def _dessiner_repartition_type(self, types: dict):
@@ -472,21 +489,21 @@ class OngletRevenus(tk.Frame):
         W = c.winfo_width() or 280
         if not types:
             c.config(height=30)
-            c.create_text(W // 2, 20, text="Aucun document", fill="#999", font=("", 8))
+            c.create_text(W // 2, 20, text="Aucun document", fill=TH.TEXT_MUTED, font=(TH.FONT_FAMILY, 8))
             return
         hauteur_necessaire = 4 + 26 * len(types)
         c.config(height=hauteur_necessaire)
         total = sum(types.values()) or 1
-        couleurs = {"AEM": "#1565C0", "BP": "#2E7D32", "CS": "#F9A825",
-                   "CT": "#F9A825", "STC": "#AD1457"}
+        couleurs = {"AEM": TH.PRIMARY, "BP": TH.SUCCESS, "CS": TH.WARNING_MED,
+                    "CT": TH.WARNING_MED, "STC": TH.PURPLE}
         y = 4
         for t, montant in sorted(types.items(), key=lambda kv: kv[1], reverse=True):
             pct = montant / total
             c.create_text(4, y, text=f"{t} : {montant:.0f} € ({pct*100:.0f}%)",
-                          anchor="nw", font=("", 8), fill=couleurs.get(t, "#555"))
+                          anchor="nw", font=(TH.FONT_FAMILY, 8), fill=couleurs.get(t, TH.TEXT_SECONDARY))
             largeur = max(2, int((W - 8) * pct))
             c.create_rectangle(4, y + 12, 4 + largeur, y + 20,
-                               fill=couleurs.get(t, "#999"), outline="")
+                               fill=couleurs.get(t, TH.TEXT_MUTED), outline="")
             y += 26
 
     # ── Export CSV ───────────────────────────────────────────────────────────
