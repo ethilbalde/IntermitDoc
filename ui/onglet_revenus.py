@@ -134,7 +134,7 @@ class OngletRevenus(tk.Frame):
 
         carte_graph = TH.Carte(page, padding=10)
         carte_graph.pack(fill=tk.X, pady=(0, 10))
-        self._canvas_graph = tk.Canvas(carte_graph.inner, height=170, bg=TH.CARD,
+        self._canvas_graph = tk.Canvas(carte_graph.inner, height=220, bg=TH.CARD,
                                        highlightthickness=0)
         self._canvas_graph.pack(fill=tk.X)
         self._canvas_graph.bind("<Configure>", lambda e: self._dessiner_graphique())
@@ -254,70 +254,75 @@ class OngletRevenus(tk.Frame):
         c = self._canvas_graph
         c.delete("all")
         W = c.winfo_width() or 800
-        H = 170
+        H = int(c.cget("height"))
 
-        # Ordre chronologique (self._periodes est renvoyé du plus récent au plus ancien)
+        # self._periodes is newest first; the chart reads oldest to newest
         labels = [lbl for lbl, _, _ in reversed(self._periodes) if lbl in self._stats_par_periode]
         if not labels:
             c.create_text(W // 2, H // 2, text="Aucune donnée — cliquez Actualiser",
                           fill=TH.TEXT_MUTED, font=(TH.FONT_FAMILY, 9))
             return
 
-        marge_g, marge_d, marge_h, marge_b = 50, 20, 16, 44
-        largeur_utile = max(1, W - marge_g - marge_d)
+        # Top employers over all periods keep their own colour, the rest is grouped
+        cumul = defaultdict_sum([self._stats_par_periode[lbl]["employeurs"] for lbl in labels])
+        palette = [TH.PRIMARY, TH.PURPLE, TH.SUCCESS, TH.WARNING_MED]
+        principaux = [e for e, _ in sorted(cumul.items(), key=lambda kv: -kv[1])[:len(palette)]]
+        couleurs = dict(zip(principaux, palette))
+        couleur_autres = TH.TEXT_MUTED
+
+        largeur_legende = 170
+        marge_g, marge_h, marge_b = 50, 16, 30
+        largeur_utile = max(1, W - marge_g - largeur_legende)
         hauteur_utile = H - marge_h - marge_b
-        n = len(labels)
-        larg_barre = min(60, largeur_utile / n * 0.5)
-        pas = largeur_utile / n
+        pas = largeur_utile / len(labels)
+        larg_barre = min(70, pas * 0.5)
+        y_base = marge_h + hauteur_utile
 
-        max_val = max((self._stats_par_periode[lbl]["brut_total"] for lbl in labels), default=0)
-        max_val = max(max_val, SEUIL_SALAIRE_RENTABLE, 1)
+        max_val = max(max(self._stats_par_periode[lbl]["brut_total"] for lbl in labels),
+                      SEUIL_SALAIRE_RENTABLE) * 1.12
+        for graduation in range(0, int(max_val) + 1, 6000):
+            y = y_base - hauteur_utile * graduation / max_val
+            c.create_line(marge_g, y, marge_g + largeur_utile, y, fill=TH.BORDER)
+            c.create_text(marge_g - 6, y, text=f"{graduation // 1000} k€", anchor="e",
+                          font=(TH.FONT_FAMILY, 7), fill=TH.TEXT_MUTED)
 
-        # Ligne seuil 14 400€
-        y_seuil = marge_h + hauteur_utile * (1 - SEUIL_SALAIRE_RENTABLE / max_val)
-        c.create_line(marge_g, y_seuil, W - marge_d, y_seuil,
+        y_seuil = y_base - hauteur_utile * SEUIL_SALAIRE_RENTABLE / max_val
+        c.create_line(marge_g, y_seuil, marge_g + largeur_utile, y_seuil,
                       fill=TH.DANGER, dash=(4, 2))
-        c.create_text(W - marge_d, y_seuil - 8, text="14 400€", anchor="e",
+        c.create_text(marge_g + largeur_utile + 6, y_seuil, text="seuil 14 400 €", anchor="w",
                       font=(TH.FONT_FAMILY, 7), fill=TH.DANGER)
 
-        val_precedente = None
         for i, lbl in enumerate(labels):
             s = self._stats_par_periode[lbl]
-            x_centre = marge_g + pas * i + pas / 2
-            total = s["brut_total"]
-            reel = s["brut_reel"]
-
-            h_total = hauteur_utile * min(1.0, total / max_val)
-            h_reel = hauteur_utile * min(1.0, reel / max_val)
-            y_base = marge_h + hauteur_utile
-
-            sous_seuil = total <= SEUIL_SALAIRE_RENTABLE
-            couleur_total = TH.PURPLE_LIGHT if sous_seuil else TH.WARNING_PALE
-            bord_total = TH.PURPLE_MED if sous_seuil else TH.WARNING_MED
-            couleur_reel = TH.PURPLE if sous_seuil else TH.DANGER
-
-            c.create_rectangle(x_centre - larg_barre/2, y_base - h_total,
-                               x_centre + larg_barre/2, y_base, fill=couleur_total, outline=bord_total)
-            c.create_rectangle(x_centre - larg_barre/2, y_base - h_reel,
-                               x_centre + larg_barre/2, y_base, fill=couleur_reel, outline="")
-
-            c.create_text(x_centre, y_base - h_total - 10,
-                          text=f"{total:.0f}€", font=(TH.FONT_FAMILY, 8, "bold"), fill=TH.TEXT_PRIMARY)
-
-            if val_precedente and val_precedente > 0:
-                evo = (total - val_precedente) / val_precedente * 100
-                signe = "+" if evo >= 0 else ""
-                c.create_text(x_centre, y_base - h_total - 22,
-                              text=f"{signe}{evo:.0f}%",
-                              font=(TH.FONT_FAMILY, 7), fill=TH.SUCCESS if evo >= 0 else TH.DANGER)
-            val_precedente = total
-
-            annee_courte = lbl.split("→")[1].strip()[6:10] if "→" in lbl else lbl
-            c.create_text(x_centre, y_base + 14, text=annee_courte,
-                          font=(TH.FONT_FAMILY, 9, "bold"), fill=TH.TEXT_PRIMARY)
+            x = marge_g + pas * i + pas / 2
+            segments = [(e, s["employeurs"].get(e, 0.0)) for e in principaux]
+            reste = s["brut_total"] - sum(v for _, v in segments)
+            segments.append(("Autres", reste))
+            y = y_base
+            for emp, val in segments:
+                if val <= 0:
+                    continue
+                h = hauteur_utile * val / max_val
+                c.create_rectangle(x - larg_barre / 2, y - h, x + larg_barre / 2, y,
+                                   fill=couleurs.get(emp, couleur_autres), outline=TH.CARD)
+                y -= h
+            c.create_text(x, y - 9, text=f"{s['brut_total']:.0f} €",
+                          font=(TH.FONT_FAMILY, 8, "bold"), fill=TH.TEXT_PRIMARY)
+            annee = lbl.split("→")[1].strip()[6:10] if "→" in lbl else lbl
             if "(en cours)" in lbl:
-                c.create_text(x_centre, y_base + 28, text="◀ en cours",
-                              font=(TH.FONT_FAMILY, 7, "italic"), fill=TH.WARNING)
+                annee += " (en cours)"
+            c.create_text(x, y_base + 14, text=annee,
+                          font=(TH.FONT_FAMILY, 9, "bold"), fill=TH.TEXT_PRIMARY)
+
+        x_leg = marge_g + largeur_utile + 8
+        y_leg = marge_h + 30
+        entrees = [(e, couleurs[e]) for e in principaux] + [("Autres", couleur_autres)]
+        for emp, couleur in entrees:
+            c.create_rectangle(x_leg, y_leg, x_leg + 10, y_leg + 10, fill=couleur, outline="")
+            nom = emp if len(emp) <= 18 else emp[:17] + "…"
+            c.create_text(x_leg + 16, y_leg + 5, text=nom, anchor="w",
+                          font=(TH.FONT_FAMILY, 8), fill=TH.TEXT_SECONDARY)
+            y_leg += 20
 
     # ── Tableau périodes ─────────────────────────────────────────────────────
 
