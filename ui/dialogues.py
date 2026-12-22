@@ -9,7 +9,8 @@ from pathlib import Path
 import theme as TH
 from version import __version__
 import updater
-from config import IA_PROVIDERS, charger_config, sauvegarder_config
+from config import (IA_PROVIDERS, MODELES_LOCAUX, charger_config,
+                    sauvegarder_config, texte_tableau_modeles_local)
 from analyzer import tester_connexion_ia, lister_modeles, expliquer_erreur_ia
 
 from ui.commun import DialogueRapport
@@ -19,18 +20,67 @@ from ui.onglet_historique import _DialogueAgenda
 AVERTISSEMENT_IA_LOCALE = (
     "IA locale (bêta) : vos documents ne quittent jamais votre ordinateur.\n"
     "Elle n'est PAS parfaite : toute AEM doit être relue avant classement, "
-    "et les autres documents aussi en cas de doute.\n"
-    "La liste des employeurs l'aide beaucoup : gardez-la à jour.\n"
-    "Matériel : carte graphique NVIDIA avec au moins 8 Go de mémoire vidéo "
-    "conseillée (environ 6,6 Go de mémoire mesurés ; non testé sur une carte 8 Go). "
+    "et les autres documents aussi en cas de doute. Aucun modèle testé ne "
+    "descend sous 12 % de documents avec au moins une erreur.\n"
+    "La liste des employeurs l'aide beaucoup : gardez-la à jour (sans elle, "
+    "l'employeur est faux dans plus de 4 cas sur 10).\n"
+    "Matériel : carte graphique NVIDIA conseillée. Seule une RTX 3080 de 10 Go a "
+    "été testée ; les minimums et optimums ci-dessous sont des estimations. "
     "Sans carte adaptée, le traitement est bien plus lent.\n"
-    "Mesures indicatives sur 50 PDF, avec une RTX 3080 (environ 2,6 s par PDF) :\n"
-    "  • employeur : 92 % avec la liste d'employeurs, 58 % sans\n"
-    "  • type de document : 92 %  •  date de début : 84 %\n"
-    "  • heures AEM : 23/24  •  salaire brut AEM : 24/24\n"
-    "  • 12 documents sur 50 avaient au moins une erreur ; 3 sans aucune alerte.\n"
-    "Petit échantillon : ces chiffres ne sont pas une garantie."
+    "Mesures indicatives sur 200 PDF lus comme images :"
 )
+
+
+class DialogueTelechargementModele(tk.Toplevel):
+    """Downloads the local model with a progress bar (first launch after install)."""
+
+    def __init__(self, parent, modele: str):
+        super().__init__(parent)
+        self.title("IA locale — téléchargement du modèle")
+        self.resizable(False, False)
+        self._modele = modele
+        self._fini = False
+        tk.Label(self, text=f"Téléchargement du modèle {modele}\n"
+                            "Plusieurs Go : cela peut durer un moment. "
+                            "Vous pouvez continuer à utiliser IntermitDoc.",
+                 justify="left").pack(padx=16, pady=(14, 6), anchor="w")
+        self._barre = ttk.Progressbar(self, length=420, maximum=100)
+        self._barre.pack(padx=16, pady=4)
+        self._lbl = tk.Label(self, text="Démarrage d'Ollama...", fg="#555")
+        self._lbl.pack(padx=16, anchor="w")
+        self._btn = tk.Button(self, text="Fermer", command=self.destroy, state=tk.DISABLED)
+        self._btn.pack(pady=12)
+        self.protocol("WM_DELETE_WINDOW", self._fermer)
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _fermer(self):
+        if self._fini:
+            self.destroy()
+
+    def _run(self):
+        from analyzer import telecharger_modele_local, expliquer_erreur_local
+        cfg_dl = {"ia_providers": {"local": {"modele": self._modele}}}
+
+        def _rappel(statut, ratio):
+            def _maj():
+                if ratio is not None:
+                    self._barre["value"] = ratio * 100
+                self._lbl.config(text=f"{statut} {int(ratio * 100)} %" if ratio is not None else statut)
+            self.after(0, _maj)
+
+        try:
+            telecharger_modele_local(cfg_dl, _rappel)
+            message = "✓ Modèle prêt. L'IA locale est activée dans Boost IA."
+        except Exception as e:
+            message = ("✗ " + expliquer_erreur_local(e) +
+                       "\nRéessayez avec Boost IA → IA locale → Télécharger le modèle.")
+
+        def _fin():
+            self._fini = True
+            self._barre["value"] = self._barre["value"] if message.startswith("✗") else 100
+            self._lbl.config(text=message, justify="left")
+            self._btn.config(state=tk.NORMAL)
+        self.after(0, _fin)
 
 
 class DialogueBoostIA(tk.Toplevel):
@@ -100,9 +150,12 @@ class DialogueBoostIA(tk.Toplevel):
             pad = {"padx": 6, "pady": 3}
             if meta.get("local"):
                 tk.Label(frame_detail, text=AVERTISSEMENT_IA_LOCALE, bg="#F5F5F5",
-                         justify="left", wraplength=520, fg="#B71C1C",
+                         justify="left", wraplength=620, fg="#B71C1C",
                          font=("", 9)).grid(row=0, column=0, columnspan=3,
                                             sticky="w", **pad)
+                tk.Label(frame_detail, text=texte_tableau_modeles_local(), bg="#F5F5F5",
+                         justify="left", font=("Courier New", 9)).grid(
+                             row=4, column=0, columnspan=3, sticky="w", **pad)
             else:
                 tk.Label(frame_detail, text="Cle API :", bg="#F5F5F5", anchor="w", width=10).grid(
                     row=0, column=0, sticky="w", **pad)
@@ -118,14 +171,19 @@ class DialogueBoostIA(tk.Toplevel):
             tk.Label(frame_detail, text="Modele :", bg="#F5F5F5", anchor="w", width=10).grid(
                 row=1, column=0, sticky="w", **pad)
             # Editable: a model missing from the list can still be typed
-            combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
-                                     values=[var_mod.get()])
-            combo_mod.grid(row=1, column=1, sticky="w", **pad)
-            tk.Button(
-                frame_detail, text="↻ Actualiser",
-                command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
-                    self._actualiser_modeles(pid, cb, ls),
-            ).grid(row=1, column=2, padx=4)
+            if meta.get("local"):
+                combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                         values=list(MODELES_LOCAUX), state="readonly")
+                combo_mod.grid(row=1, column=1, sticky="w", **pad)
+            else:
+                combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                         values=[var_mod.get()])
+                combo_mod.grid(row=1, column=1, sticky="w", **pad)
+                tk.Button(
+                    frame_detail, text="↻ Actualiser",
+                    command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
+                        self._actualiser_modeles(pid, cb, ls),
+                ).grid(row=1, column=2, padx=4)
 
             tk.Button(
                 frame_detail, text="Tester la connexion",
@@ -135,7 +193,7 @@ class DialogueBoostIA(tk.Toplevel):
 
             if meta.get("local"):
                 tk.Button(
-                    frame_detail, text="⬇ Télécharger le modèle (≈ 3,3 Go)",
+                    frame_detail, text="⬇ Télécharger le modèle",
                     command=lambda ls=lbl_statut, vm=var_mod: self._telecharger_local(ls, vm),
                 ).grid(row=2, column=2, padx=4)
 

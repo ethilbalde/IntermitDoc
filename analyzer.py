@@ -10,7 +10,7 @@ import urllib.request
 import urllib.error
 from anthropic import Anthropic
 
-from config import modele_claude
+from config import modele_claude, MODELE_LOCAL_DEFAUT
 
 _client_cache: dict[str, Anthropic] = {}
 
@@ -671,7 +671,6 @@ def _analyser_mistral(texte: str, api_key: str, modele: str = "mistral-small-lat
 # ---------------------------------------------------------------------------
 
 URL_OLLAMA_DEFAUT = "http://localhost:11434"
-MODELE_LOCAL_DEFAUT = "qwen3-vl:4b-instruct"
 _NB_EMPLOYEURS_PROMPT = 300
 
 
@@ -776,12 +775,37 @@ def analyser_details_aem_local(config: dict, image_png: bytes | None,
 
 def expliquer_erreur_local(exc: Exception) -> str:
     if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
-        return ("modele introuvable. Telecharge-le avec : "
-                f"ollama pull {MODELE_LOCAL_DEFAUT}")
+        return ("modele introuvable. Telecharge-le avec le bouton "
+                "« Telecharger le modele » de Boost IA.")
     if isinstance(exc, (urllib.error.URLError, ConnectionError, TimeoutError)):
         return ("Ollama ne repond pas. Lance l'application Ollama "
                 "(icone pres de l'horloge) puis reessaie.")
     return str(exc)[:150]
+
+
+def demarrer_ollama(config: dict | None = None, attente: int = 20) -> bool:
+    """Best effort: start the Ollama server when it is installed but not running."""
+    try:
+        modeles_locaux(config)
+        return True
+    except Exception:
+        pass
+    import os
+    import subprocess
+    import time
+    exe = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
+    if not os.path.exists(exe):
+        return False
+    subprocess.Popen([exe, "serve"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(attente):
+        time.sleep(1)
+        try:
+            modeles_locaux(config)
+            return True
+        except Exception:
+            continue
+    return False
 
 
 def telecharger_modele_local(config: dict | None = None, rappel=None) -> None:
@@ -789,6 +813,7 @@ def telecharger_modele_local(config: dict | None = None, rappel=None) -> None:
     Pulls the model through the local Ollama server (resumable).
     rappel(statut: str, ratio: float | None) is called as lines arrive.
     """
+    demarrer_ollama(config)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     body = {"model": _ollama_modele(config), "stream": True}
     req = urllib.request.Request(

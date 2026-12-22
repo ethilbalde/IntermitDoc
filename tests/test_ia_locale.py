@@ -93,3 +93,39 @@ class TestIaLocale:
     def test_local_compte_comme_ia_utilisable_sans_cle_claude(self):
         assert _autre_ia_utilisable(self._cfg())
         assert not _autre_ia_utilisable({"ia_providers": {"openai": {"enabled": True, "api_key": ""}}})
+
+
+class TestChoixModele:
+    def test_catalogue_deux_modeles_dont_le_defaut(self):
+        import config
+        assert set(config.MODELES_LOCAUX) == {"qwen3-vl:8b-instruct", "qwen3-vl:4b-instruct"}
+        assert config.MODELE_LOCAL_DEFAUT in config.MODELES_LOCAUX
+
+    def test_tableau_contient_les_deux_colonnes_et_les_chiffres(self):
+        import config
+        t = config.texte_tableau_modeles_local()
+        assert "8b" in t and "4b" in t
+        assert "12 % (24/200)" in t and "22 % (44/200)" in t
+        assert "estimée" in t  # minimums are never presented as measured
+
+    def test_choix_de_l_installeur_active_le_modele_puis_le_fichier_disparait(self, tmp_path, monkeypatch):
+        import config
+        sauves = []
+        monkeypatch.setattr(config, "sauvegarder_config", lambda c: sauves.append(dict(c)))
+        fichier = tmp_path / "ia_locale_choix.txt"
+        fichier.write_text("qwen3-vl:4b-instruct\r\n", encoding="utf-8")
+        cfg = {}
+        assert config.appliquer_choix_ia_locale(cfg, fichier) == "qwen3-vl:4b-instruct"
+        assert cfg["ia_providers"]["local"]["enabled"] is True
+        assert cfg["ia_providers"]["local"]["modele"] == "qwen3-vl:4b-instruct"
+        assert not fichier.exists() and len(sauves) == 1
+        assert config.appliquer_choix_ia_locale(cfg, fichier) is None
+
+    def test_choix_inconnu_ignore_sans_toucher_la_config(self, tmp_path, monkeypatch):
+        import config
+        monkeypatch.setattr(config, "sauvegarder_config", lambda c: (_ for _ in ()).throw(AssertionError))
+        fichier = tmp_path / "ia_locale_choix.txt"
+        fichier.write_text("autre-modele", encoding="utf-8")
+        cfg = {}
+        assert config.appliquer_choix_ia_locale(cfg, fichier) is None
+        assert cfg == {} and not fichier.exists()

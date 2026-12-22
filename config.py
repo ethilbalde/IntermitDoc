@@ -72,6 +72,64 @@ MODELES_CLAUDE_OBSOLETES = {
 
 # url_cle: page where the user creates an API key (a lost key cannot be
 # recovered, only replaced by a new one)
+MODELE_LOCAL_DEFAUT = "qwen3-vl:8b-instruct"
+
+# Measured on 200 PDF read as images, RTX 3080 10 Go (Ollama). Minimum and
+# optimal VRAM are estimates, never tested on another card.
+MODELES_LOCAUX = {
+    "qwen3-vl:8b-instruct": {
+        "nom": "Qwen3-VL 8b (recommandé)",
+        "vram_mesuree": "6,3 Go", "vram_mini": "8 Go", "vram_optimale": "10 Go ou plus",
+        "err_type": 2, "err_date": 4, "err_heures": 4, "err_brut": 4,
+        "err_employeur_liste": 2, "err_employeur_sans": 44,
+        "docs_erreur": 24, "docs_total": 200,
+    },
+    "qwen3-vl:4b-instruct": {
+        "nom": "Qwen3-VL 4b (moins fiable)",
+        "vram_mesuree": "4,1 Go", "vram_mini": "6 Go", "vram_optimale": "8 Go ou plus",
+        "err_type": 4, "err_date": 20, "err_heures": 4, "err_brut": 4,
+        "err_employeur_liste": 2, "err_employeur_sans": 46,
+        "docs_erreur": 44, "docs_total": 200,
+    },
+}
+
+
+def lignes_tableau_modeles_local() -> list[tuple[str, list[str]]]:
+    """Rows (label, one value per model) of the comparison table, in catalog order."""
+    m = list(MODELES_LOCAUX.values())
+
+    def pct(cle):
+        return [f"{x[cle]} %" for x in m]
+
+    return [
+        ("Mémoire graphique mesurée (RTX 3080)", [x["vram_mesuree"] for x in m]),
+        ("VRAM minimale (estimée, non testée)", [x["vram_mini"] for x in m]),
+        ("VRAM optimale (estimée)", [x["vram_optimale"] for x in m]),
+        ("Erreurs : type de document", pct("err_type")),
+        ("Erreurs : date de début", pct("err_date")),
+        ("Erreurs : heures AEM", pct("err_heures")),
+        ("Erreurs : salaire brut AEM", pct("err_brut")),
+        ("Erreurs : employeur, avec la liste", pct("err_employeur_liste")),
+        ("Erreurs : employeur, sans la liste", pct("err_employeur_sans")),
+        ("Documents avec au moins 1 erreur",
+         [f"{round(100 * x['docs_erreur'] / x['docs_total'])} % ({x['docs_erreur']}/{x['docs_total']})"
+          for x in m]),
+    ]
+
+
+def texte_tableau_modeles_local() -> str:
+    """Monospace table for dialogs (labels left, one column per model)."""
+    lignes = lignes_tableau_modeles_local()
+    noms = [x["nom"] for x in MODELES_LOCAUX.values()]
+    largeur_libelle = max(len(lib) for lib, _ in lignes)
+    largeurs = [max(len(noms[i]), *(len(v[i]) for _, v in lignes)) for i in range(len(noms))]
+    sortie = [" " * largeur_libelle + "  " + "  ".join(n.ljust(w) for n, w in zip(noms, largeurs))]
+    for lib, valeurs in lignes:
+        sortie.append(lib.ljust(largeur_libelle) + "  "
+                      + "  ".join(v.ljust(w) for v, w in zip(valeurs, largeurs)))
+    return "\n".join(sortie)
+
+
 IA_PROVIDERS = {
     "claude":  {"nom": "Claude (Anthropic)", "modele": MODELE_CLAUDE_DEFAUT,
                 "url_cle": "https://platform.claude.com/settings/keys"},
@@ -81,7 +139,7 @@ IA_PROVIDERS = {
                 "url_cle": "https://aistudio.google.com/app/apikey"},
     "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest",
                 "url_cle": "https://console.mistral.ai/api-keys"},
-    "local":   {"nom": "IA locale (bêta, sur votre PC)", "modele": "qwen3-vl:4b-instruct",
+    "local":   {"nom": "IA locale (bêta, sur votre PC)", "modele": MODELE_LOCAL_DEFAUT,
                 "url_cle": "https://ollama.com/download", "local": True},
 }
 
@@ -104,7 +162,7 @@ DEFAULT_CONFIG = {
         "openai":  {"enabled": False, "api_key": ""},
         "gemini":  {"enabled": False, "api_key": ""},
         "mistral": {"enabled": False, "api_key": ""},
-        "local":   {"enabled": False, "api_key": "", "modele": "qwen3-vl:4b-instruct"},
+        "local":   {"enabled": False, "api_key": "", "modele": MODELE_LOCAL_DEFAUT},
     }
 }
 
@@ -214,6 +272,32 @@ def demander_api_key(parent=None) -> str | None:
         root.destroy()
 
     return api_key
+
+
+def appliquer_choix_ia_locale(config: dict, fichier: Path | None = None) -> str | None:
+    """
+    The installer writes the chosen local model in ia_locale_choix.txt. Turn it
+    into settings once (enable the provider, set the model), then delete it.
+    Returns the model tag, or None when there is nothing to apply.
+    """
+    fichier = fichier or (_dossier_config() / "ia_locale_choix.txt")
+    if not fichier.exists():
+        return None
+    try:
+        choix = fichier.read_text(encoding="utf-8-sig").strip().splitlines()[0].strip()
+    except (OSError, IndexError):
+        choix = ""
+    try:
+        fichier.unlink()
+    except OSError:
+        pass
+    if choix not in MODELES_LOCAUX:
+        return None
+    local = config.setdefault("ia_providers", {}).setdefault("local", {})
+    local.update({"enabled": True, "modele": choix})
+    local.setdefault("api_key", "")
+    sauvegarder_config(config)
+    return choix
 
 
 def _autre_ia_utilisable(config: dict) -> bool:

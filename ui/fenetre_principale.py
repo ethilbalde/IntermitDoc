@@ -19,6 +19,7 @@ from config import (
     charger_config,
     sauvegarder_config,
     valider_config,
+    appliquer_choix_ia_locale,
     charger_employeurs,
     sauvegarder_employeurs,
     verifier_traite,
@@ -65,6 +66,7 @@ from ui.onglet_documents import OngletDocuments
 from ui.onglet_revenus import OngletRevenus
 from ui.dialogues import (
     DialogueBoostIA,
+    DialogueTelechargementModele,
     DialogueParametres,
     DialogueSauvegarde,
     DialogueBienvenue,
@@ -365,6 +367,13 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
         # Premier lancement : demander l'annexe si non définie
         self.after(100, self._verifier_annexe)
+        self.after(800, self._verifier_choix_ia_locale)
+
+    def _verifier_choix_ia_locale(self):
+        """The installer left a model choice: enable the local AI and download it."""
+        modele = appliquer_choix_ia_locale(self.cfg)
+        if modele:
+            DialogueTelechargementModele(self, modele)
 
     def _verifier_annexe(self):
         """Affiche le dialogue de bienvenue si l'annexe n'est pas encore définie."""
