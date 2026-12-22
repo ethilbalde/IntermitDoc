@@ -488,6 +488,8 @@ class DialogueEdition(tk.Toplevel):
             except ValueError:
                 pass
 
+        if a.get("type") == "AEM":
+            a["aem_verifiee"] = True  # the user just reviewed it next to the preview
         self.callback_maj(classifier=True)
         self.destroy()
 
@@ -742,16 +744,22 @@ class DialogueInfosManquantes(tk.Toplevel):
         ("heures",       "Heures",       True),
         ("salaire_brut", "Salaire brut", True),
     ]
+    TITRE_AVERTISSEMENT = (
+        "Aucune IA n'est parfaite : relisez chaque valeur sur l'image "
+        "avant de valider. En rouge : ce qui mérite un second regard."
+    )
 
     def __init__(self, parent, analyse: dict, numero_page: int,
                  page_pdf_bytes: bytes = b""):
         super().__init__(parent)
-        self.title(f"AEM page {numero_page} — Compléter les informations")
+        self.title(f"AEM page {numero_page} — Vérification obligatoire")
         self.geometry("960x600")
         self.minsize(700, 450)
         self.resizable(True, True)
         self.grab_set()
+        from analyzer import alertes_aem
         self._analyse        = dict(analyse)
+        self._alertes        = alertes_aem(self._analyse)
         self._resultat       = None
         self._vars           = {}
         self._page_pdf_bytes = page_pdf_bytes
@@ -798,7 +806,7 @@ class DialogueInfosManquantes(tk.Toplevel):
         tk.Label(frame_form, text=f"AEM — Page {numero_page}",
                  font=("", 11, "bold"), fg="#1A237E").pack(anchor="w")
         tk.Label(frame_form,
-                 text="Complétez les champs manquants (en rouge) :",
+                 text=self.TITRE_AVERTISSEMENT, wraplength=340, justify="left",
                  fg="#555", font=("", 9)).pack(anchor="w", pady=(2, 10))
 
         grid = tk.Frame(frame_form)
@@ -806,7 +814,7 @@ class DialogueInfosManquantes(tk.Toplevel):
 
         for row, (cle, libelle, obligatoire) in enumerate(self.CHAMPS):
             valeur   = self._analyse.get(cle, "").strip()
-            manquant = not valeur and obligatoire
+            manquant = (not valeur and obligatoire) or cle in self._alertes
             couleur  = "#B71C1C" if manquant else "#333"
 
             tk.Label(grid, text=f"{libelle} :", width=14, anchor="e",
@@ -820,13 +828,18 @@ class DialogueInfosManquantes(tk.Toplevel):
                          bg="#FFEBEE" if manquant else "white",
                          font=("", 10))
             e.grid(row=row, column=1, sticky="w", padx=(8, 0), pady=4)
-            if row == 0 and manquant:
-                e.focus_set()
+
+        libelles = {cle: lib for cle, lib, _ in self.CHAMPS}
+        for cle, message in self._alertes.items():
+            prefixe = f"{libelles[cle]} : " if cle in libelles else ""
+            tk.Label(frame_form, text=f"⚠ {prefixe}{message}", fg="#B71C1C",
+                     font=("", 8), wraplength=340, justify="left"
+                     ).pack(anchor="w", pady=(6, 0))
 
         # Boutons
         frame_btn = tk.Frame(frame_form, pady=16)
         frame_btn.pack(side=tk.BOTTOM, fill=tk.X)
-        tk.Button(frame_btn, text="Valider", bg="#1976D2", fg="white",
+        tk.Button(frame_btn, text="J'ai vérifié — Valider", bg="#1976D2", fg="white",
                   font=("", 10, "bold"), width=13,
                   command=self._valider).pack(pady=4, fill=tk.X)
         tk.Button(frame_btn, text="Ignorer cette page", fg="#B71C1C",

@@ -30,10 +30,13 @@ from extractor import (
     ExtracteurPDF,
     extraire_valeurs_aem_page,
     extraire_valeurs_aem_natif,
+    page_vers_png,
 )
 from analyzer import (
     analyser_document_multi,
     analyser_details_aem,
+    analyser_details_aem_local,
+    local_actif,
     extraire_info_nom_fichier,
     fusionner_info_nom_analyse,
 )
@@ -335,6 +338,13 @@ class NavigationLaterale(tk.Frame):
 
 
 # ---------------------------------------------------------------------------
+def _differents(a: str, b: str) -> bool:
+    try:
+        return abs(float(str(a).replace(",", ".")) - float(str(b).replace(",", "."))) > 0.005
+    except ValueError:
+        return str(a).strip() != str(b).strip()
+
+
 class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
     def __init__(self):
@@ -817,7 +827,11 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
                             else:
                                 mode   = "OCR" if info_page.get("est_ocr") else "natif"
                                 self._log(f"  Page {i+1}/{nb} -- {mode}")
-                                analyse  = analyser_document_multi(info_page["texte"], self.cfg, employeurs)
+                                image_png = None
+                                if local_actif(self.cfg):
+                                    image_png = page_vers_png(extracteur.doc[i])
+                                analyse  = analyser_document_multi(
+                                    info_page["texte"], self.cfg, employeurs, image_png)
                                 analyse  = fusionner_info_nom_analyse(info_nom, analyse)
 
                             # Second passage pour les AEM : heures + salaire brut
@@ -835,14 +849,34 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
                                     )
                                     self._log(f"  (OCR cellule) h={details.get('heures','?')}  s={details.get('salaire_brut','?')}")
 
+                                alertes = {}
+                                # 1c. IA locale : lit l'image de la page ; en cas de
+                                # désaccord avec l'extracteur, on garde l'IA et on alerte
+                                if local_actif(self.cfg):
+                                    if image_png is None:
+                                        image_png = page_vers_png(extracteur.doc[i])
+                                    lu = analyser_details_aem_local(
+                                        self.cfg, image_png, info_page["texte"])
+                                    self._log(f"  (IA locale) h={lu.get('heures','?')}  s={lu.get('salaire_brut','?')}")
+                                    for cle, libelle in (("heures", "heures"),
+                                                         ("salaire_brut", "salaire brut")):
+                                        ancien, nouveau = details.get(cle, ""), lu.get(cle, "")
+                                        if ancien and nouveau and _differents(ancien, nouveau):
+                                            alertes[cle] = (f"Deux lectures différentes : IA locale {nouveau}, "
+                                                            f"extracteur {ancien}.")
+                                        if nouveau:
+                                            details[cle] = nouveau
+
                                 # 2. Compléter avec Claude si valeurs manquantes
-                                if not details.get("heures") or not details.get("salaire_brut"):
+                                if (not details.get("heures") or not details.get("salaire_brut")) \
+                                        and self.cfg.get("api_key"):
                                     details_claude = analyser_details_aem(info_page["texte"], self.cfg)
                                     if not details.get("heures"):
                                         details["heures"]       = details_claude.get("heures", "")
                                     if not details.get("salaire_brut"):
                                         details["salaire_brut"] = details_claude.get("salaire_brut", "")
 
+                                analyse["alertes"] = alertes
                                 analyse["heures"]      = details.get("heures", "")
                                 analyse["salaire_brut"]= details.get("salaire_brut", "")
                                 if details.get("heures") or details.get("salaire_brut"):
@@ -924,28 +958,15 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         if ligne.statut == "Ignore (doublon)":
             return
 
-        if ligne.analyse.get("type") == "AEM":
-            heures  = ligne.analyse.get("heures",      "").strip()
-            salaire = ligne.analyse.get("salaire_brut", "").strip()
-            if not heures or not salaire:
-                nouveau = DialogueInfosManquantes.demander(
-                    self.winfo_toplevel(), ligne.analyse, ligne.numero,
-                    page_pdf_bytes=ligne.page_pdf_bytes)
-                if nouveau is None:
-                    return
-                ligne.analyse = nouveau
-                heures  = ligne.analyse.get("heures",      "").strip()
-                salaire = ligne.analyse.get("salaire_brut", "").strip()
-            try:
-                if 1 <= float(heures) <= 4:
-                    if not messagebox.askyesno(
-                        "Heures suspectes",
-                        f"Page {ligne.numero} (AEM) : {heures}h semble anormalement bas.\n"
-                        "Classifier quand même ?",
-                    ):
-                        return
-            except ValueError:
-                pass
+        if ligne.analyse.get("type") == "AEM" and not ligne.analyse.get("aem_verifiee"):
+            # Human check is mandatory for every AEM, whatever the AI used
+            nouveau = DialogueInfosManquantes.demander(
+                self.winfo_toplevel(), ligne.analyse, ligne.numero,
+                page_pdf_bytes=ligne.page_pdf_bytes)
+            if nouveau is None:
+                return
+            nouveau["aem_verifiee"] = True
+            ligne.analyse = nouveau
 
         chemin_source = ligne.info_page.get("chemin_source", "")
         res = copier_page_classifiee(ligne.page_pdf_bytes, ligne.analyse,
@@ -987,16 +1008,16 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         if not self.tableau.lignes:
             return
 
-        # Pre-check : AEM avec infos manquantes → dialogue de saisie
+        # Pre-check : every AEM must be checked by a human before copying
         for idx, l in enumerate(self.tableau.lignes):
-            if l.analyse.get("type") == "AEM" and (
-                not l.analyse.get("heures", "").strip()
-                or not l.analyse.get("salaire_brut", "").strip()
-            ):
+            if l.statut == "Ignore (doublon)":
+                continue
+            if l.analyse.get("type") == "AEM" and not l.analyse.get("aem_verifiee"):
                 nouveau = DialogueInfosManquantes.demander(
                     self.winfo_toplevel(), l.analyse, l.numero,
                     page_pdf_bytes=l.page_pdf_bytes)
                 if nouveau is not None:
+                    nouveau["aem_verifiee"] = True
                     l.analyse = nouveau
                 else:
                     l.statut = "Info manquante"
@@ -1013,7 +1034,7 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
 
             if ligne.statut == "Info manquante":
                 nb_err += 1
-                self._log(f"[!]   Page {ligne.numero} AEM : heures ou salaire manquant(s)")
+                self._log(f"[!]   Page {ligne.numero} AEM : non vérifiée, non classée")
                 continue
 
             chemin_source = ligne.info_page.get("chemin_source", "")
@@ -1137,7 +1158,7 @@ class FenetrePrincipale(TkinterDnD.Tk if DND_DISPONIBLE else tk.Tk):
         actifs = [
             IA_PROVIDERS[pid]["nom"].split(" ")[0]
             for pid, pcfg in self.cfg.get("ia_providers", {}).items()
-            if pcfg.get("enabled") and pcfg.get("api_key")
+            if pcfg.get("enabled") and (pcfg.get("api_key") or pid == "local")
         ]
         if len(actifs) > 1:
             self.title(f"IntermitDoc  [Boost IA :{', '.join(actifs)}]")

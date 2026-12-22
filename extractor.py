@@ -37,6 +37,12 @@ def page_vers_image_pil(page: fitz.Page, dpi: int = 200) -> "Image.Image":
     return Image.open(io.BytesIO(img_bytes))
 
 
+def page_vers_png(page: fitz.Page, dpi: int = 150) -> bytes:
+    """PNG bytes of a page, sent to the local vision model."""
+    mat = fitz.Matrix(dpi / 72, dpi / 72)
+    return page.get_pixmap(matrix=mat, alpha=False).tobytes("png")
+
+
 def ocr_page(page: fitz.Page, langue: str = "fra+eng") -> str:
     """Effectue l'OCR sur une page et retourne le texte."""
     if not TESSERACT_DISPONIBLE:

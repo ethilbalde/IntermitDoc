@@ -16,6 +16,23 @@ from ui.commun import DialogueRapport
 from ui.onglet_historique import _DialogueAgenda
 
 # ---------------------------------------------------------------------------
+AVERTISSEMENT_IA_LOCALE = (
+    "IA locale (bêta) : vos documents ne quittent jamais votre ordinateur.\n"
+    "Elle n'est PAS parfaite : toute AEM doit être relue avant classement, "
+    "et les autres documents aussi en cas de doute.\n"
+    "La liste des employeurs l'aide beaucoup : gardez-la à jour.\n"
+    "Matériel : carte graphique NVIDIA avec au moins 8 Go de mémoire vidéo "
+    "conseillée (environ 6,6 Go de mémoire mesurés ; non testé sur une carte 8 Go). "
+    "Sans carte adaptée, le traitement est bien plus lent.\n"
+    "Mesures indicatives sur 50 PDF, avec une RTX 3080 (environ 2,6 s par PDF) :\n"
+    "  • employeur : 92 % avec la liste d'employeurs, 58 % sans\n"
+    "  • type de document : 92 %  •  date de début : 84 %\n"
+    "  • heures AEM : 23/24  •  salaire brut AEM : 24/24\n"
+    "  • 12 documents sur 50 avaient au moins une erreur ; 3 sans aucune alerte.\n"
+    "Petit échantillon : ces chiffres ne sont pas une garantie."
+)
+
+
 class DialogueBoostIA(tk.Toplevel):
     """
     Fenetre de gestion des fournisseurs IA.
@@ -81,16 +98,22 @@ class DialogueBoostIA(tk.Toplevel):
             self._frames_detail[provider_id] = (frame_detail, lbl_statut)
 
             pad = {"padx": 6, "pady": 3}
-            tk.Label(frame_detail, text="Cle API :", bg="#F5F5F5", anchor="w", width=10).grid(
-                row=0, column=0, sticky="w", **pad)
-            entry_key = tk.Entry(frame_detail, textvariable=var_key, width=52, show="*")
-            entry_key.grid(row=0, column=1, sticky="w", **pad)
+            if meta.get("local"):
+                tk.Label(frame_detail, text=AVERTISSEMENT_IA_LOCALE, bg="#F5F5F5",
+                         justify="left", wraplength=520, fg="#B71C1C",
+                         font=("", 9)).grid(row=0, column=0, columnspan=3,
+                                            sticky="w", **pad)
+            else:
+                tk.Label(frame_detail, text="Cle API :", bg="#F5F5F5", anchor="w", width=10).grid(
+                    row=0, column=0, sticky="w", **pad)
+                entry_key = tk.Entry(frame_detail, textvariable=var_key, width=52, show="*")
+                entry_key.grid(row=0, column=1, sticky="w", **pad)
 
-            tk.Button(
-                frame_detail, text="Voir",
-                command=lambda e=entry_key: e.config(show="" if e.cget("show") == "*" else "*"),
-                width=5,
-            ).grid(row=0, column=2, padx=4)
+                tk.Button(
+                    frame_detail, text="Voir",
+                    command=lambda e=entry_key: e.config(show="" if e.cget("show") == "*" else "*"),
+                    width=5,
+                ).grid(row=0, column=2, padx=4)
 
             tk.Label(frame_detail, text="Modele :", bg="#F5F5F5", anchor="w", width=10).grid(
                 row=1, column=0, sticky="w", **pad)
@@ -110,8 +133,15 @@ class DialogueBoostIA(tk.Toplevel):
                 bg="#1976D2", fg="white", padx=8,
             ).grid(row=2, column=1, sticky="w", padx=6, pady=4)
 
+            if meta.get("local"):
+                tk.Button(
+                    frame_detail, text="⬇ Télécharger le modèle (≈ 3,3 Go)",
+                    command=lambda ls=lbl_statut, vm=var_mod: self._telecharger_local(ls, vm),
+                ).grid(row=2, column=2, padx=4)
+
             lien = tk.Label(
-                frame_detail, text="🔑 Obtenir / recréer une clé API",
+                frame_detail, text=("⬇ Télécharger Ollama (moteur de l'IA locale)" if meta.get("local")
+                      else "🔑 Obtenir / recréer une clé API"),
                 bg="#F5F5F5", fg="#1565C0", cursor="hand2",
                 font=("", 9, "underline"),
             )
@@ -120,7 +150,7 @@ class DialogueBoostIA(tk.Toplevel):
                       lambda _e, url=meta["url_cle"]: webbrowser.open(url))
 
             # Afficher le panneau si deja active ou cle presente
-            if var_en.get() or var_key.get():
+            if var_en.get() or var_key.get() or meta.get("local"):
                 frame_detail.pack(fill=tk.X, pady=(4, 0))
 
         # Boutons du bas
@@ -142,6 +172,8 @@ class DialogueBoostIA(tk.Toplevel):
 
     def _cle_ou_avertir(self, provider_id: str, lbl_statut: tk.Label) -> str:
         """Returns the typed key, or explains how to get one when it is empty."""
+        if IA_PROVIDERS[provider_id].get("local"):
+            return "local"
         cle = self._vars_key[provider_id].get().strip()
         if cle:
             return cle
@@ -185,6 +217,33 @@ class DialogueBoostIA(tk.Toplevel):
                         "Choisis-en un dans la liste puis Enregistrer.")
             self.after(0, _maj)
 
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _telecharger_local(self, lbl_statut: tk.Label, var_modele: tk.StringVar):
+        from analyzer import telecharger_modele_local, expliquer_erreur_local
+        cfg_dl = {"ia_providers": {"local": {"modele": var_modele.get().strip()}}}
+        lbl_statut.config(text="Téléchargement...", fg="#1565C0")
+
+        def _rappel(statut, ratio):
+            texte = f"{statut} {int(ratio * 100)} %" if ratio is not None else statut
+            self.after(0, lambda: lbl_statut.config(text=texte[:28], fg="#1565C0"))
+
+        def _run():
+            try:
+                telecharger_modele_local(cfg_dl, _rappel)
+                erreur = ""
+            except Exception as e:
+                erreur = expliquer_erreur_local(e)
+
+            def _fin():
+                if erreur:
+                    lbl_statut.config(text="✗ Erreur", fg="#D32F2F")
+                    DialogueRapport.afficher(self, "Téléchargement du modèle", erreur)
+                else:
+                    lbl_statut.config(text="✓ Modèle prêt", fg="#2E7D32")
+            self.after(0, _fin)
+
+        import threading
         threading.Thread(target=_run, daemon=True).start()
 
     def _tester(self, provider_id: str, lbl_statut: tk.Label):

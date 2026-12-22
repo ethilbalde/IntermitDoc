@@ -81,6 +81,8 @@ IA_PROVIDERS = {
                 "url_cle": "https://aistudio.google.com/app/apikey"},
     "mistral": {"nom": "Mistral AI",          "modele": "mistral-small-latest",
                 "url_cle": "https://console.mistral.ai/api-keys"},
+    "local":   {"nom": "IA locale (bêta, sur votre PC)", "modele": "qwen3-vl:4b-instruct",
+                "url_cle": "https://ollama.com/download", "local": True},
 }
 
 DEFAULT_CONFIG = {
@@ -102,6 +104,7 @@ DEFAULT_CONFIG = {
         "openai":  {"enabled": False, "api_key": ""},
         "gemini":  {"enabled": False, "api_key": ""},
         "mistral": {"enabled": False, "api_key": ""},
+        "local":   {"enabled": False, "api_key": "", "modele": "qwen3-vl:4b-instruct"},
     }
 }
 
@@ -213,13 +216,21 @@ def demander_api_key(parent=None) -> str | None:
     return api_key
 
 
+def _autre_ia_utilisable(config: dict) -> bool:
+    """True when an enabled provider can work without the Claude key."""
+    for pid, pcfg in config.get("ia_providers", {}).items():
+        if pid != "claude" and pcfg.get("enabled") and (pcfg.get("api_key") or pid == "local"):
+            return True
+    return False
+
+
 def valider_config(config: dict, parent=None) -> bool:
     """
     Vérifie que la config est valide.
     Demande la clé API si absente.
     Retourne True si la config est utilisable.
     """
-    if not config.get("api_key"):
+    if not config.get("api_key") and not _autre_ia_utilisable(config):
         api_key = demander_api_key(parent)
         if not api_key:
             from tkinter import messagebox

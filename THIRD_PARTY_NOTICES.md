@@ -35,3 +35,11 @@ propres conditions d'utilisation et leurs propres tarifs ; ils ne font pas parti
 
 Les textes complets des licences des composants se trouvent dans leurs dépôts ou dans
 les paquets installés (dossier `dist-info` de chaque paquet Python).
+
+## IA locale (facultative, non distribuée avec IntermitDoc)
+
+Si l'utilisateur coche « IA locale » à l'installation, l'installeur télécharge **Ollama**
+depuis ollama.com (installation séparée, licence propre) et l'application télécharge ensuite
+un modèle (par défaut `qwen3-vl:4b-instruct`, publié par Alibaba Cloud/Qwen) via Ollama.
+Ni Ollama ni le modèle ne sont inclus dans IntermitDoc ; leurs licences et conditions
+d'utilisation s'appliquent. Dans ce mode, le contenu des PDF reste sur l'ordinateur.
