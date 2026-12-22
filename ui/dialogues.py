@@ -9,13 +9,80 @@ from pathlib import Path
 import theme as TH
 from version import __version__
 import updater
-from config import IA_PROVIDERS, charger_config, sauvegarder_config
+from config import (IA_PROVIDERS, MODELES_LOCAUX, charger_config,
+                    sauvegarder_config, texte_tableau_modeles_local)
 from analyzer import tester_connexion_ia, lister_modeles, expliquer_erreur_ia
 
 from ui.commun import DialogueRapport
 from ui.onglet_historique import _DialogueAgenda
 
 # ---------------------------------------------------------------------------
+AVERTISSEMENT_IA_LOCALE = (
+    "IA locale (bêta) : vos documents ne quittent jamais votre ordinateur.\n"
+    "Elle n'est PAS parfaite : toute AEM doit être relue avant classement, "
+    "et les autres documents aussi en cas de doute. Aucun modèle testé ne "
+    "descend sous 12 % de documents avec au moins une erreur.\n"
+    "La liste des employeurs l'aide beaucoup : gardez-la à jour (sans elle, "
+    "l'employeur est faux dans plus de 4 cas sur 10).\n"
+    "Matériel : carte graphique NVIDIA conseillée. Seule une RTX 3080 de 10 Go a "
+    "été testée ; les minimums et optimums ci-dessous sont des estimations. "
+    "Sans carte adaptée, le traitement est bien plus lent.\n"
+    "Mesures indicatives sur 200 PDF lus comme images :"
+)
+
+
+class DialogueTelechargementModele(tk.Toplevel):
+    """Downloads the local model with a progress bar (first launch after install)."""
+
+    def __init__(self, parent, modele: str):
+        super().__init__(parent)
+        self.title("IA locale — téléchargement du modèle")
+        self.resizable(False, False)
+        self._modele = modele
+        self._fini = False
+        tk.Label(self, text=f"Téléchargement du modèle {modele}\n"
+                            "Plusieurs Go : cela peut durer un moment. "
+                            "Vous pouvez continuer à utiliser IntermitDoc.",
+                 justify="left").pack(padx=16, pady=(14, 6), anchor="w")
+        self._barre = ttk.Progressbar(self, length=420, maximum=100)
+        self._barre.pack(padx=16, pady=4)
+        self._lbl = tk.Label(self, text="Démarrage d'Ollama...", fg="#555")
+        self._lbl.pack(padx=16, anchor="w")
+        self._btn = tk.Button(self, text="Fermer", command=self.destroy, state=tk.DISABLED)
+        self._btn.pack(pady=12)
+        self.protocol("WM_DELETE_WINDOW", self._fermer)
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _fermer(self):
+        if self._fini:
+            self.destroy()
+
+    def _run(self):
+        from analyzer import telecharger_modele_local, expliquer_erreur_local
+        cfg_dl = {"ia_providers": {"local": {"modele": self._modele}}}
+
+        def _rappel(statut, ratio):
+            def _maj():
+                if ratio is not None:
+                    self._barre["value"] = ratio * 100
+                self._lbl.config(text=f"{statut} {int(ratio * 100)} %" if ratio is not None else statut)
+            self.after(0, _maj)
+
+        try:
+            telecharger_modele_local(cfg_dl, _rappel)
+            message = "✓ Modèle prêt. L'IA locale est activée dans Boost IA."
+        except Exception as e:
+            message = ("✗ " + expliquer_erreur_local(e) +
+                       "\nRéessayez avec Boost IA → IA locale → Télécharger le modèle.")
+
+        def _fin():
+            self._fini = True
+            self._barre["value"] = self._barre["value"] if message.startswith("✗") else 100
+            self._lbl.config(text=message, justify="left")
+            self._btn.config(state=tk.NORMAL)
+        self.after(0, _fin)
+
+
 class DialogueBoostIA(tk.Toplevel):
     """
     Fenetre de gestion des fournisseurs IA.
@@ -81,28 +148,42 @@ class DialogueBoostIA(tk.Toplevel):
             self._frames_detail[provider_id] = (frame_detail, lbl_statut)
 
             pad = {"padx": 6, "pady": 3}
-            tk.Label(frame_detail, text="Cle API :", bg="#F5F5F5", anchor="w", width=10).grid(
-                row=0, column=0, sticky="w", **pad)
-            entry_key = tk.Entry(frame_detail, textvariable=var_key, width=52, show="*")
-            entry_key.grid(row=0, column=1, sticky="w", **pad)
+            if meta.get("local"):
+                tk.Label(frame_detail, text=AVERTISSEMENT_IA_LOCALE, bg="#F5F5F5",
+                         justify="left", wraplength=620, fg="#B71C1C",
+                         font=("", 9)).grid(row=0, column=0, columnspan=3,
+                                            sticky="w", **pad)
+                tk.Label(frame_detail, text=texte_tableau_modeles_local(), bg="#F5F5F5",
+                         justify="left", font=("Courier New", 9)).grid(
+                             row=4, column=0, columnspan=3, sticky="w", **pad)
+            else:
+                tk.Label(frame_detail, text="Cle API :", bg="#F5F5F5", anchor="w", width=10).grid(
+                    row=0, column=0, sticky="w", **pad)
+                entry_key = tk.Entry(frame_detail, textvariable=var_key, width=52, show="*")
+                entry_key.grid(row=0, column=1, sticky="w", **pad)
 
-            tk.Button(
-                frame_detail, text="Voir",
-                command=lambda e=entry_key: e.config(show="" if e.cget("show") == "*" else "*"),
-                width=5,
-            ).grid(row=0, column=2, padx=4)
+                tk.Button(
+                    frame_detail, text="Voir",
+                    command=lambda e=entry_key: e.config(show="" if e.cget("show") == "*" else "*"),
+                    width=5,
+                ).grid(row=0, column=2, padx=4)
 
             tk.Label(frame_detail, text="Modele :", bg="#F5F5F5", anchor="w", width=10).grid(
                 row=1, column=0, sticky="w", **pad)
             # Editable: a model missing from the list can still be typed
-            combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
-                                     values=[var_mod.get()])
-            combo_mod.grid(row=1, column=1, sticky="w", **pad)
-            tk.Button(
-                frame_detail, text="↻ Actualiser",
-                command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
-                    self._actualiser_modeles(pid, cb, ls),
-            ).grid(row=1, column=2, padx=4)
+            if meta.get("local"):
+                combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                         values=list(MODELES_LOCAUX), state="readonly")
+                combo_mod.grid(row=1, column=1, sticky="w", **pad)
+            else:
+                combo_mod = ttk.Combobox(frame_detail, textvariable=var_mod, width=33,
+                                         values=[var_mod.get()])
+                combo_mod.grid(row=1, column=1, sticky="w", **pad)
+                tk.Button(
+                    frame_detail, text="↻ Actualiser",
+                    command=lambda pid=provider_id, cb=combo_mod, ls=lbl_statut:
+                        self._actualiser_modeles(pid, cb, ls),
+                ).grid(row=1, column=2, padx=4)
 
             tk.Button(
                 frame_detail, text="Tester la connexion",
@@ -110,8 +191,15 @@ class DialogueBoostIA(tk.Toplevel):
                 bg="#1976D2", fg="white", padx=8,
             ).grid(row=2, column=1, sticky="w", padx=6, pady=4)
 
+            if meta.get("local"):
+                tk.Button(
+                    frame_detail, text="⬇ Télécharger le modèle",
+                    command=lambda ls=lbl_statut, vm=var_mod: self._telecharger_local(ls, vm),
+                ).grid(row=2, column=2, padx=4)
+
             lien = tk.Label(
-                frame_detail, text="🔑 Obtenir / recréer une clé API",
+                frame_detail, text=("⬇ Télécharger Ollama (moteur de l'IA locale)" if meta.get("local")
+                      else "🔑 Obtenir / recréer une clé API"),
                 bg="#F5F5F5", fg="#1565C0", cursor="hand2",
                 font=("", 9, "underline"),
             )
@@ -120,7 +208,7 @@ class DialogueBoostIA(tk.Toplevel):
                       lambda _e, url=meta["url_cle"]: webbrowser.open(url))
 
             # Afficher le panneau si deja active ou cle presente
-            if var_en.get() or var_key.get():
+            if var_en.get() or var_key.get() or meta.get("local"):
                 frame_detail.pack(fill=tk.X, pady=(4, 0))
 
         # Boutons du bas
@@ -142,6 +230,8 @@ class DialogueBoostIA(tk.Toplevel):
 
     def _cle_ou_avertir(self, provider_id: str, lbl_statut: tk.Label) -> str:
         """Returns the typed key, or explains how to get one when it is empty."""
+        if IA_PROVIDERS[provider_id].get("local"):
+            return "local"
         cle = self._vars_key[provider_id].get().strip()
         if cle:
             return cle
@@ -185,6 +275,33 @@ class DialogueBoostIA(tk.Toplevel):
                         "Choisis-en un dans la liste puis Enregistrer.")
             self.after(0, _maj)
 
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _telecharger_local(self, lbl_statut: tk.Label, var_modele: tk.StringVar):
+        from analyzer import telecharger_modele_local, expliquer_erreur_local
+        cfg_dl = {"ia_providers": {"local": {"modele": var_modele.get().strip()}}}
+        lbl_statut.config(text="Téléchargement...", fg="#1565C0")
+
+        def _rappel(statut, ratio):
+            texte = f"{statut} {int(ratio * 100)} %" if ratio is not None else statut
+            self.after(0, lambda: lbl_statut.config(text=texte[:28], fg="#1565C0"))
+
+        def _run():
+            try:
+                telecharger_modele_local(cfg_dl, _rappel)
+                erreur = ""
+            except Exception as e:
+                erreur = expliquer_erreur_local(e)
+
+            def _fin():
+                if erreur:
+                    lbl_statut.config(text="✗ Erreur", fg="#D32F2F")
+                    DialogueRapport.afficher(self, "Téléchargement du modèle", erreur)
+                else:
+                    lbl_statut.config(text="✓ Modèle prêt", fg="#2E7D32")
+            self.after(0, _fin)
+
+        import threading
         threading.Thread(target=_run, daemon=True).start()
 
     def _tester(self, provider_id: str, lbl_statut: tk.Label):

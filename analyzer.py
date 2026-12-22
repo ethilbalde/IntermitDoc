@@ -3,13 +3,14 @@
 Analyse des documents via les APIs IA (Claude, OpenAI, Gemini, Mistral).
 Classe le type de document et extrait les informations cles.
 """
+import base64
 import json
 import re
 import urllib.request
 import urllib.error
 from anthropic import Anthropic
 
-from config import modele_claude
+from config import modele_claude, MODELE_LOCAL_DEFAUT
 
 _client_cache: dict[str, Anthropic] = {}
 
@@ -267,6 +268,30 @@ def chercher_employeur_connu(texte: str, employeurs: list) -> str:
     return ""
 
 
+# Regles locales prioritaires (ordre important : AEM avant CS)
+_REGLES_PRIORITAIRES = [
+    ("AEM", [
+        "attestation employeur mensuelle",
+        "attestation d'employeur mensuelle",
+        "unedic",
+        "aem",
+    ]),
+    ("CS", [
+        "www.conges-spectacles.com",
+        "conges-spectacles.com",
+        "audiens conges spectacles",
+    ]),
+]
+
+
+def _type_prioritaire(texte: str) -> str | None:
+    texte_lower = texte.lower()
+    for type_doc, mots_cles in _REGLES_PRIORITAIRES:
+        if any(mot in texte_lower for mot in mots_cles):
+            return type_doc
+    return None
+
+
 def analyser_document(texte: str, config: dict, employeurs: list | None = None) -> dict:
     """
     Envoie le texte a l API Claude pour classification.
@@ -282,29 +307,7 @@ def analyser_document(texte: str, config: dict, employeurs: list | None = None) 
             "Texte vide -- PDF scanne sans Tesseract installe."
         )
 
-    texte_lower = texte_tronque.lower()
-
-    # Regles locales prioritaires (ordre important : AEM avant CS)
-    REGLES_PRIORITAIRES = [
-        ("AEM", [
-            "attestation employeur mensuelle",
-            "attestation d'employeur mensuelle",
-            "unedic",
-            "unedic",
-            "aem",
-        ]),
-        ("CS", [
-            "www.conges-spectacles.com",
-            "conges-spectacles.com",
-            "audiens conges spectacles",
-        ]),
-    ]
-
-    type_force = None
-    for type_doc, mots_cles in REGLES_PRIORITAIRES:
-        if any(mot in texte_lower for mot in mots_cles):
-            type_force = type_doc
-            break
+    type_force = _type_prioritaire(texte_tronque)
 
     try:
         client = _get_client(api_key)
@@ -582,6 +585,8 @@ def lister_modeles(provider_id: str, api_key: str) -> list[str]:
     Modeles disponibles pour cette cle, interroges en direct chez le fournisseur.
     Leve une exception (message lisible) en cas d'echec.
     """
+    if provider_id == "local":
+        return modeles_locaux()
     listeur = _LISTEURS.get(provider_id)
     if listeur is None:
         raise ValueError("Fournisseur inconnu")
@@ -661,6 +666,241 @@ def _analyser_mistral(texte: str, api_key: str, modele: str = "mistral-small-lat
         return _resultat_inconnu(f"Mistral : {str(e)[:80]}")
 
 
+# ---------------------------------------------------------------------------
+# IA locale (Ollama) : rien ne quitte l ordinateur
+# ---------------------------------------------------------------------------
+
+URL_OLLAMA_DEFAUT = "http://localhost:11434"
+_NB_EMPLOYEURS_PROMPT = 300
+
+
+def _ollama_url(config: dict | None) -> str:
+    pcfg = (config or {}).get("ia_providers", {}).get("local", {})
+    return (pcfg.get("url") or URL_OLLAMA_DEFAUT).rstrip("/")
+
+
+def _ollama_modele(config: dict | None) -> str:
+    pcfg = (config or {}).get("ia_providers", {}).get("local", {})
+    return (pcfg.get("modele") or MODELE_LOCAL_DEFAUT).strip()
+
+
+def _ollama_requete(url: str, body: dict | None = None, timeout: int = 300) -> dict:
+    """Direct call to the local server (system proxies are bypassed on purpose)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    if body is None:
+        req = urllib.request.Request(url, method="GET")
+    else:
+        req = urllib.request.Request(
+            url, data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+    with opener.open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def local_actif(config: dict) -> bool:
+    return bool(config.get("ia_providers", {}).get("local", {}).get("enabled"))
+
+
+def modeles_locaux(config: dict | None = None) -> list[str]:
+    """Models already downloaded in Ollama. Raises if the server is unreachable."""
+    data = _ollama_requete(_ollama_url(config) + "/api/tags", timeout=10)
+    return [m["name"] for m in data.get("models", [])]
+
+
+def _prompt_local(employeurs: list | None) -> str:
+    if not employeurs:
+        return PROMPT_SYSTEME
+    liste = "\n".join(f"- {e}" for e in employeurs[:_NB_EMPLOYEURS_PROMPT])
+    return (
+        PROMPT_SYSTEME
+        + "\n\nLISTE D EMPLOYEURS CONNUS. Si l employeur du document correspond a "
+          "l un d eux, recopie EXACTEMENT son nom de cette liste :\n" + liste
+    )
+
+
+def _chat_local(config: dict, systeme: str, consigne: str,
+                image_png: bytes | None, max_tokens: int) -> str:
+    message = {"role": "user", "content": consigne}
+    if image_png:
+        message["images"] = [base64.b64encode(image_png).decode("ascii")]
+    body = {
+        "model": _ollama_modele(config),
+        "stream": False,
+        "format": "json",
+        "messages": [{"role": "system", "content": systeme}, message],
+        "options": {"temperature": 0, "num_predict": max_tokens},
+    }
+    data = _ollama_requete(_ollama_url(config) + "/api/chat", body)
+    return data["message"]["content"].strip()
+
+
+def _analyser_local(texte: str, config: dict, employeurs: list | None = None,
+                    image_png: bytes | None = None) -> dict:
+    """Classification with the local model. Reads the page image when given."""
+    try:
+        consigne = "Analyse ce document et reponds uniquement en JSON."
+        if not image_png:
+            consigne += "\n\n" + texte[:4000]
+        contenu = _chat_local(config, _prompt_local(employeurs), consigne, image_png, 512)
+        resultat = _parser_reponse(contenu)
+        type_force = _type_prioritaire(texte)
+        if type_force and resultat["type"] != type_force:
+            resultat["type"] = type_force
+        resultat["notes"] = "[IA locale] " + resultat.get("notes", "")
+        return resultat
+    except Exception as e:
+        return _resultat_inconnu(f"IA locale : {expliquer_erreur_local(e)}")
+
+
+def analyser_details_aem_local(config: dict, image_png: bytes | None,
+                               texte: str = "") -> dict:
+    """Hours and gross salary read by the local model (image first)."""
+    vide = {"heures": "", "salaire_brut": ""}
+    if not image_png and not texte.strip():
+        return vide
+    try:
+        consigne = "Extrais les heures et le salaire brut de ce document AEM."
+        if not image_png:
+            consigne += "\n\n" + texte[:4000]
+        contenu = _chat_local(config, PROMPT_DETAILS_AEM, consigne, image_png, 128)
+        match = re.search(r'\{.*\}', contenu, re.DOTALL)
+        if not match:
+            return vide
+        data = json.loads(match.group(0))
+        return {"heures": _nettoyer_nombre(data.get("heures", "")),
+                "salaire_brut": _nettoyer_nombre(data.get("salaire_brut", ""))}
+    except Exception:
+        return vide
+
+
+def expliquer_erreur_local(exc: Exception) -> str:
+    if isinstance(exc, urllib.error.HTTPError) and exc.code == 404:
+        return ("modele introuvable. Telecharge-le avec le bouton "
+                "« Telecharger le modele » de Boost IA.")
+    if isinstance(exc, (urllib.error.URLError, ConnectionError, TimeoutError)):
+        return ("Ollama ne repond pas. Lance l'application Ollama "
+                "(icone pres de l'horloge) puis reessaie.")
+    return str(exc)[:150]
+
+
+def demarrer_ollama(config: dict | None = None, attente: int = 20) -> bool:
+    """Best effort: start the Ollama server when it is installed but not running."""
+    try:
+        modeles_locaux(config)
+        return True
+    except Exception:
+        pass
+    import os
+    import subprocess
+    import time
+    exe = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe")
+    if not os.path.exists(exe):
+        return False
+    subprocess.Popen([exe, "serve"], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(attente):
+        time.sleep(1)
+        try:
+            modeles_locaux(config)
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def telecharger_modele_local(config: dict | None = None, rappel=None) -> None:
+    """
+    Pulls the model through the local Ollama server (resumable).
+    rappel(statut: str, ratio: float | None) is called as lines arrive.
+    """
+    demarrer_ollama(config)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    body = {"model": _ollama_modele(config), "stream": True}
+    req = urllib.request.Request(
+        _ollama_url(config) + "/api/pull", data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with opener.open(req, timeout=120) as resp:
+        for ligne in resp:
+            if not ligne.strip():
+                continue
+            data = json.loads(ligne.decode("utf-8"))
+            if data.get("error"):
+                raise RuntimeError(data["error"])
+            total, fait = data.get("total"), data.get("completed")
+            ratio = (fait / total) if total and fait is not None else None
+            if rappel:
+                rappel(data.get("status", ""), ratio)
+
+
+def tester_connexion_local(config: dict | None = None) -> tuple[bool, str]:
+    try:
+        modeles = modeles_locaux(config)
+    except Exception as e:
+        return False, expliquer_erreur_local(e)
+    voulu = _ollama_modele(config)
+    if voulu not in modeles and f"{voulu}:latest" not in modeles:
+        return False, (f"Ollama repond, mais le modele « {voulu} » n'est pas telecharge.\n"
+                       f"Dans un terminal : ollama pull {voulu}")
+    return True, "Connexion reussie"
+
+
+# ---------------------------------------------------------------------------
+# Controles de coherence d une AEM (aide a la verification humaine)
+# ---------------------------------------------------------------------------
+
+def _nombre(val) -> float | None:
+    try:
+        return float(str(val).strip().replace(",", "."))
+    except ValueError:
+        return None
+
+
+def alertes_aem(analyse: dict, seuil_confiance: float = 0.7) -> dict[str, str]:
+    """
+    Fields of an AEM that deserve a closer look: {field: message}.
+    Heuristics only (they help the human check, they never validate anything).
+    """
+    alertes: dict[str, str] = dict(analyse.get("alertes") or {})
+
+    heures = _nombre(analyse.get("heures", ""))
+    brut = _nombre(analyse.get("salaire_brut", ""))
+    if heures is None:
+        alertes.setdefault("heures", "Heures introuvables : lis-les sur l'image.")
+    elif heures <= 0 or heures > 744:
+        alertes.setdefault("heures", "Heures impossibles pour un mois.")
+    elif heures <= 4:
+        alertes.setdefault("heures", "Nombre d'heures tres bas.")
+    if brut is None:
+        alertes.setdefault("salaire_brut", "Salaire brut introuvable : lis-le sur l'image.")
+    elif brut <= 0:
+        alertes.setdefault("salaire_brut", "Salaire brut nul ou negatif.")
+    if heures and brut and heures > 0 and brut > 0:
+        from are import SMIC_HORAIRE
+        if brut / heures < SMIC_HORAIRE:
+            alertes.setdefault(
+                "salaire_brut",
+                f"Moins de {SMIC_HORAIRE:.2f} EUR brut par heure (SMIC horaire) : "
+                "heures ou montant mal lus ?")
+
+    debut = _nombre(analyse.get("date_debut", ""))
+    fin = _nombre(analyse.get("date_fin", ""))
+    if debut is None:
+        alertes.setdefault("date_debut", "Date de debut introuvable.")
+    elif not analyse.get("annee_debut") and fin is not None and fin < debut:
+        alertes.setdefault("date_debut", "Debut apres la fin dans le meme mois ?")
+
+    employeur = str(analyse.get("employeur", "")).strip()
+    if not employeur or employeur.upper() == "INCONNU":
+        alertes.setdefault("employeur", "Employeur non identifie.")
+
+    try:
+        if float(analyse.get("confiance", 1)) < seuil_confiance:
+            alertes.setdefault("confiance", "L'IA se dit peu sure de cette page.")
+    except (TypeError, ValueError):
+        pass
+    return alertes
+
+
 def tester_connexion_ia(provider_id: str, api_key: str, config: dict | None = None) -> tuple[bool, str]:
     """
     Teste la connexion a un fournisseur IA avec un texte minimal.
@@ -682,6 +922,8 @@ def tester_connexion_ia(provider_id: str, api_key: str, config: dict | None = No
             _analyser_gemini(texte_test, api_key)
         elif provider_id == "mistral":
             _analyser_mistral(texte_test, api_key)
+        elif provider_id == "local":
+            return tester_connexion_local(config)
         else:
             return False, "Fournisseur inconnu"
         return True, "Connexion reussie"
@@ -693,25 +935,28 @@ def tester_connexion_ia(provider_id: str, api_key: str, config: dict | None = No
 # Analyse multi-IA avec consensus
 # ---------------------------------------------------------------------------
 
-def analyser_document_multi(texte: str, config: dict, employeurs: list | None = None) -> dict:
+def analyser_document_multi(texte: str, config: dict, employeurs: list | None = None,
+                            image_png: bytes | None = None) -> dict:
     """
     Analyse le document avec toutes les IA activees.
     Si une seule IA est activee : retourne son resultat directement.
     Si plusieurs : vote majoritaire sur le type, meilleure confiance pour les champs.
     """
     providers = config.get("ia_providers", {})
-    actifs = [pid for pid, cfg in providers.items() if cfg.get("enabled") and cfg.get("api_key")]
+    actifs = [pid for pid, cfg in providers.items()
+              if cfg.get("enabled") and (cfg.get("api_key") or pid == "local")]
 
     if not actifs:
         return _resultat_inconnu("Aucune IA activee avec une cle API.")
 
     # Si Claude seul (cas par defaut) : chemin rapide
-    if actifs == ["claude"] or len(actifs) == 1:
+    if actifs == ["claude"]:
         return analyser_document(texte, config, employeurs)
 
     resultats = {}
+    erreurs = []
     for pid in actifs:
-        cle = providers[pid]["api_key"]
+        cle = providers[pid].get("api_key", "")
         modele = providers[pid].get("modele", "")
         if pid == "claude":
             r = analyser_document(texte, config, employeurs)
@@ -721,6 +966,8 @@ def analyser_document_multi(texte: str, config: dict, employeurs: list | None = 
             r = _analyser_gemini(texte, cle, modele or "gemini-1.5-flash")
         elif pid == "mistral":
             r = _analyser_mistral(texte, cle, modele or "mistral-small-latest")
+        elif pid == "local":
+            r = _analyser_local(texte, config, employeurs, image_png)
         else:
             continue
         if not r.get("erreur"):
@@ -731,8 +978,12 @@ def analyser_document_multi(texte: str, config: dict, employeurs: list | None = 
                     r = dict(r)
                     r["employeur"] = emp
             resultats[pid] = r
+        else:
+            erreurs.append(r["erreur"])
 
     if not resultats:
+        if len(erreurs) == 1:
+            return _resultat_inconnu(erreurs[0])
         return _resultat_inconnu("Toutes les IA ont echoue.")
 
     if len(resultats) == 1:
